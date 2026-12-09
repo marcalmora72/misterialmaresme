@@ -1,4 +1,4 @@
-// Misteris del Maresme — Fases 1–2: arrencada, bucle de joc i connexió entre mòduls.
+// Misteris del Maresme — Fases 1–3: arrencada, bucle de joc i connexió entre mòduls.
 
 import * as THREE from 'three';
 import { TUNING } from './config.js';
@@ -18,6 +18,8 @@ import { createCameraRig } from './world/cameraRig.js';
 import { createInput } from './input/input.js';
 import { createCargoView } from './ui/cargoView.js';
 import { createScreens } from './ui/screens.js';
+import { createDiveMode } from './diveMode.js';
+import { DIVE_ZONES, diveZoneAt } from './data/marineLife.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -73,10 +75,12 @@ function applyUpgrades() {
   boat.body.tuning = m ? { ...TUNING.boat, maxSpeed: TUNING.boat.maxSpeed * m.speedFactor } : TUNING.boat;
 }
 applyUpgrades();
+// Si la pestanya es va tancar a mitja immersió, les mostres de la bossa no es perden
+if (game.state.diveBag.length) game.board();
 /** Port on som amarrats (o l'últim conegut) */
 const dockedHarbor = () => getHarbor(game.state.dockedAt || 'masnou');
 const rig = createCameraRig(camera);
-const input = createInput({ canvas, joystick: $('joystick') });
+const input = createInput({ canvas, joystick: [$('joystick'), $('dive-joystick')] });
 const fishing = createFishing(TUNING.fishing, MASNOU_POOL);
 
 // Pantalla tàctil: mostrem joystick i amaguem les dreceres de teclat
@@ -118,6 +122,39 @@ const screens = createScreens({
   },
 });
 
+// ---------- Submarinisme (Fase 3) ----------
+const diveMode = createDiveMode({ camera, game, input, screens, toast });
+/** Zona d'immersió on es pot bussejar ara (aturat a prop de la boia), o null. */
+function diveZoneHere() {
+  const b = boat.body;
+  if (game.state.docked) return null;
+  return diveZoneAt(b.x, b.z);
+}
+async function startDive() {
+  const zone = diveZoneHere();
+  if (!zone) { toast('Busca una boia de busseig (bandera vermella amb franja blanca).', 'warn'); return; }
+  if (!game.state.upgrades.kit) { toast("Necessites l'equip de busseig i l'escàner: es compren a la Drassana de Marina Port Premià.", 'warn'); return; }
+  if (Math.abs(boat.body.speed) > TUNING.diving.zoneRadiusStopSpeed) { toast('Atura la barca per fondejar i bussejar.', 'warn'); return; }
+  if (game.hasPending()) { toast('Primer col·loca la captura a la bodega.'); screens.open('cargo'); return; }
+  stopFishing();
+  const b = boat.body;
+  const r = game.startDive(zone.id, b.x, b.z);
+  if (!r.ok) { toast(r.reason, 'warn'); return; }
+  if (r.bonus) setTimeout(() => toast(`Fondeig respectuós fora de la posidònia: +${r.bonus} monedes de la Biòloga.`, 'good'), 1200);
+  else if (r.onMeadow) setTimeout(() => toast("Has fondejat sobre la praderia: l'àncora en fa malbé les arrels. La propera vegada, fondeja a la sorra.", 'warn'), 1200);
+  mode = 'dive';
+  await diveMode.enter(zone, {
+    taken: r.taken,
+    onExit() {
+      mode = 'play';
+      boat.setPose(game.state.boat);
+      rig.snap(boat.root.position, boat.body.heading);
+      updateHudStatic();
+      updateClock();
+    },
+  });
+}
+
 // ---------- HUD ----------
 const hud = {
   coins: document.querySelector('[data-ref="coins"]'),
@@ -127,6 +164,7 @@ const hud = {
   hold: document.querySelector('[data-ref="hold"]'),
   prompt: document.querySelector('[data-ref="prompt"]'),
   fishBtn: document.querySelector('.fish-btn'),
+  diveBtn: document.querySelector('.dive-btn'),
   portBtn: document.querySelector('.port-btn'),
 };
 function updateHudStatic() {
@@ -251,6 +289,14 @@ input.on((action) => {
     return;
   }
   const top = screens.top;
+  // Sota l'aigua: només l'ajuda obre pantalla; la resta d'accions són del bussejador
+  if (mode === 'dive') {
+    if (top) { if (action === 'back') screens.back(); return; }
+    if (action === 'help') { screens.open('help'); return; }
+    diveMode.handleAction(action);
+    return;
+  }
+  if (action === 'tap') return;
   if (action === 'back') { screens.back(); return; }
   if (action === 'rotate') {
     if (top === 'cargo') cargoViews.sea.rotate();
@@ -259,6 +305,11 @@ input.on((action) => {
   }
   if (mode !== 'play') return;
   if (action === 'help') { if (top === 'help') screens.back(); else screens.open('help'); return; }
+  if (action === 'encyclopedia') {
+    if (top === 'encyclopedia') screens.back();
+    else if (!top || top === 'cargo' || top === 'chart') screens.open('encyclopedia');
+    return;
+  }
   if (action === 'chart') {
     if (top === 'chart') screens.back();
     else if (!top || top === 'cargo') screens.open('chart');
@@ -271,7 +322,9 @@ input.on((action) => {
   }
   if (top) return; // amb una pantalla oberta no naveguem ni pesquem
   if (action === 'fish') onFishAction();
-  if (action === 'port') dock();
+  if (action === 'dive') startDive();
+  // E / Enter: amarrar a prop d'un port o bussejar a prop d'una boia
+  if (action === 'port') { if (!nearPort() && diveZoneHere()) startDive(); else dock(); }
 });
 
 // ---------- Menú inicial ----------
@@ -469,6 +522,15 @@ function frame() {
   const dt = Math.min(0.05, clock.getDelta());
   t += dt;
 
+  if (mode === 'dive') {
+    diveMode.update(dt, t, !!screens.top);
+    updateClock();
+    if (diveMode.active) {
+      renderer.render(diveMode.scene, camera);
+      requestAnimationFrame(frame);
+      return;
+    }
+  }
   const playing = mode === 'play' && !screens.top;
   const move = playing ? input.getMove() : { throttle: 0, steer: 0 };
   const binfo = boat.update(dt, t, move);
@@ -514,6 +576,9 @@ function frame() {
   if (mode === 'play') {
     const nearH = game.state.docked ? null : nearPort();
     hud.portBtn.hidden = !nearH;
+    const dz = nearH ? null : diveZoneHere();
+    hud.diveBtn.hidden = !dz;
+    hud.diveBtn.classList.toggle('disabled', !!dz && (!game.state.upgrades.kit || Math.abs(boat.body.speed) > TUNING.diving.zoneRadiusStopSpeed));
     if (nearH) {
       const lbl = `Amarrar a ${nearH.name}`;
       if (hud.portBtn.textContent !== lbl) hud.portBtn.textContent = lbl;
@@ -563,4 +628,4 @@ updateHudStatic();
 requestAnimationFrame(frame);
 
 // Accés de depuració per a les proves automàtiques (no afecta el joc)
-window.__maresme = { game, boat, fishing, screens, TUNING, LAYOUT, input, hadSave, renderer, scene, PORTS, getPort, nearPort, applyUpgrades };
+window.__maresme = { game, boat, fishing, screens, TUNING, LAYOUT, input, hadSave, renderer, scene, PORTS, getPort, nearPort, applyUpgrades, diveMode, DIVE_ZONES, startDive, get mode() { return mode; } };

@@ -5,6 +5,7 @@
 // escalada amb les mides de data/ports.js. El Port Masnou queda idèntic al de la Fase 1.
 
 import { PORTS, LANDMARKS, CALELLA } from '../data/ports.js';
+import { DIVE_ZONES } from '../data/marineLife.js';
 
 export const COAST_X = -70;
 
@@ -84,6 +85,7 @@ export const LAYOUT = {
   shoals: SHOALS,
   posidonia: POSIDONIA,
   landmarks: LANDMARKS,
+  diveZones: DIVE_ZONES,
   calella: CALELLA,
   // Compatibilitat amb la Fase 1
   mooring: MASNOU.mooring,
@@ -159,6 +161,11 @@ export function depthAt(x, z) {
   for (const r of ROCKS) {
     const k = Math.hypot(x - r.x, z - r.z) / (r.r * 2.5);
     if (k < 1) d = Math.min(d, 0.4 + k * k * (d - 0.4));
+  }
+  // Zones d'immersió (Fase 3): altiplans submarins amb la fondària real de la immersió (4–8 m)
+  for (const zn of DIVE_ZONES) {
+    const k = Math.hypot(x - zn.x, z - zn.z) / (zn.radius * 2.2);
+    if (k < 1) d = Math.min(d, zn.floor + k * k * Math.max(0, d - zn.floor));
   }
   return Math.max(0.2, Math.min(40, d));
 }

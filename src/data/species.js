@@ -154,9 +154,38 @@ export const SPECIES = {
     weight: 8,
     colors: { body: '#a9a08a', belly: '#e6e0cc', accent: '#2a2a2a', spot: true },
   },
+
+  // ---------- Mostres de busseig (Fase 3): no són peixos; les compra la Biòloga de Mataró ----------
+  petxina: {
+    id: 'petxina', kind: 'sample', name: 'Petxina buida', latin: 'Closca de bivalve (sense animal)',
+    habitat: 'Fons de sorra', shape: ['1'], price: 5, weight: 0,
+    colors: { body: '#f2dcc0', belly: '#fff4e6', accent: '#d9a87a' }, icon: 'shell',
+  },
+  sediment: {
+    id: 'sediment', kind: 'sample', name: 'Mostra de sediment', latin: 'Tub de sorra i llim del fons',
+    habitat: 'Sorra i roca', shape: ['1', '1'], price: 8, weight: 0,
+    colors: { body: '#c9a56a', belly: '#e8d6b0', accent: '#8fb8c8' }, icon: 'tube',
+  },
+  egagropila: {
+    id: 'egagropila', kind: 'sample', name: 'Egagròpila de posidònia', latin: 'Bola de fibres de fulles mortes',
+    habitat: 'Praderies de posidònia', shape: ['1'], price: 7, weight: 0,
+    colors: { body: '#8a6a3a', belly: '#b8945a', accent: '#5a4222' }, icon: 'ball',
+  },
+  mostra_aigua: {
+    id: 'mostra_aigua', kind: 'sample', name: "Mostra d'aigua", latin: 'Ampolla per mesurar la claredat',
+    habitat: 'Praderies de posidònia', shape: ['1', '1'], price: 9, weight: 0,
+    colors: { body: '#bfe6ee', belly: '#e8f8fb', accent: '#3a8fb0' }, icon: 'bottle',
+  },
+  xarxa: {
+    id: 'xarxa', kind: 'sample', name: 'Tros de xarxa perduda', latin: 'Residu retirat del fons (neteja)',
+    habitat: 'Roca i aigües obertes', shape: ['11', '11'], price: 16, weight: 0,
+    colors: { body: '#5a8a8a', belly: '#9fc8c0', accent: '#2a4a4a' }, icon: 'net',
+  },
 };
 
 export const MASNOU_POOL = ['juliola', 'oblada', 'moll', 'salpa', 'sard', 'pagell', 'orada'];
+
+export const isSample = (id) => SPECIES[id]?.kind === 'sample';
 
 export function getSpecies(id) {
   return SPECIES[id] || null;

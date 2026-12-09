@@ -12,9 +12,10 @@ const KEY_ACTIONS = {
   Escape: 'back',
   KeyR: 'rotate',
   KeyM: 'chart',
+  KeyC: 'encyclopedia',
 };
 
-export function createInput({ canvas, joystick }) {
+export function createInput({ canvas, joystick: joyEls }) {
   const keys = new Set();
   const listeners = new Set();
   let moveEnabled = true;
@@ -27,6 +28,8 @@ export function createInput({ canvas, joystick }) {
   window.addEventListener('keydown', (e) => {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'F1'].includes(e.code)) e.preventDefault();
+    // Al menú i a les pantalles, Espai i Enter fan clic al botó amb el focus: no ho interceptem
+    if (e.code === 'Space' && moveEnabled) e.preventDefault();
     keys.add(e.code);
     const action = KEY_ACTIONS[e.code];
     if (action && !e.repeat) emit(action, e);
@@ -40,7 +43,7 @@ export function createInput({ canvas, joystick }) {
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
     look.active = true;
     look.lastInteraction = performance.now();
     if (pointers.size === 2) {
@@ -67,6 +70,10 @@ export function createInput({ canvas, joystick }) {
     look.lastInteraction = performance.now();
   });
   const endPointer = (e) => {
+    const p = pointers.get(e.pointerId);
+    // Un clic curt (sense arrossegar) sobre l'escena: acció «tap» (p. ex. escanejar sota l'aigua)
+    if (p && e.type === 'pointerup' && pointers.size === 1 && e.button === 0 &&
+      Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 8 && performance.now() - p.t0 < 350) emit('tap', e);
     pointers.delete(e.pointerId);
     if (pointers.size === 0) look.active = false;
     pinchStart = 0;
@@ -83,8 +90,8 @@ export function createInput({ canvas, joystick }) {
     { passive: false },
   );
 
-  // ---------- Joystick virtual ----------
-  if (joystick) {
+  // ---------- Joystick virtual (n'hi pot haver més d'un: a la barca i sota l'aigua) ----------
+  for (const joystick of [].concat(joyEls || [])) {
     const knob = joystick.querySelector('.joy-knob');
     const setKnob = () => {
       const r = joystick.clientWidth * 0.32;
@@ -123,7 +130,28 @@ export function createInput({ canvas, joystick }) {
     joystick.addEventListener('pointercancel', release);
   }
 
+  // ---------- Botons que es mantenen premuts (Pujar / Baixar sota l'aigua) ----------
+  const holds = new Set();
+  function bindHold(el, name) {
+    const on = (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); holds.add(name); el.classList.add('held'); };
+    const off = () => { holds.delete(name); el.classList.remove('held'); };
+    el.addEventListener('pointerdown', on);
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+    el.addEventListener('lostpointercapture', off);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
   return {
+    bindHold,
+    /** Vertical sota l'aigua: +1 puja (Espai / botó Pujar), −1 baixa (Shift / botó Baixar). */
+    getVertical() {
+      if (!moveEnabled) return 0;
+      let v = 0;
+      if (keys.has('Space') || holds.has('up')) v += 1;
+      if (keys.has('ShiftLeft') || keys.has('ShiftRight') || holds.has('down')) v -= 1;
+      return v;
+    },
     on(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -131,7 +159,7 @@ export function createInput({ canvas, joystick }) {
     emit,
     set enabled(v) {
       moveEnabled = v;
-      if (!v) keys.clear();
+      if (!v) { keys.clear(); holds.clear(); }
     },
     get enabled() {
       return moveEnabled;

@@ -657,6 +657,232 @@ export function mergeStatic(root) {
 }
 
 // ---------- Registre ----------
+
+// ======================= Fase 3: submarinisme =======================
+
+/** Bussejador nedant en horitzontal (cap a +Z): neoprè, ampolla, aletes, ulleres i escàner. */
+function buildDiver() {
+  const g = new THREE.Group();
+  const suit = 0x22506a;
+  const trim = 0x2fb0a0;
+  const torso = box(0.46, 0.32, 0.86, suit, 0, 0, 0.05);
+  g.add(torso);
+  g.add(box(0.48, 0.06, 0.5, trim, 0, 0.0, 0.1)); // franja lateral
+  // Ampolla d'oxigen a l'esquena
+  const tank = cyl(0.13, 0.13, 0.72, 0xf2c230, 10);
+  tank.rotation.x = Math.PI / 2;
+  tank.position.set(0, 0.26, -0.02);
+  g.add(tank);
+  const valve = cyl(0.05, 0.05, 0.1, 0x8a9098, 6);
+  valve.rotation.x = Math.PI / 2;
+  valve.position.set(0, 0.26, 0.4);
+  g.add(valve);
+  // Cap amb caputxa, ulleres i regulador
+  const head = new THREE.Group();
+  head.position.set(0, 0.05, 0.6);
+  head.add(box(0.28, 0.28, 0.3, suit, 0, 0, 0));
+  head.add(box(0.2, 0.16, 0.06, 0xf0c09a, 0, -0.01, 0.15));
+  head.add(box(0.24, 0.12, 0.05, 0x9fe0f0, 0, 0.05, 0.18, { emissive: 0x2a6a7a, emissiveIntensity: 0.4, roughness: 0.2 }));
+  head.add(box(0.27, 0.04, 0.04, 0x2a2a2a, 0, 0.05, 0.16));
+  head.add(box(0.07, 0.07, 0.07, 0x2a2a2a, 0, -0.1, 0.17));
+  g.add(head);
+  // Braços: l'esquerre endavant, el dret porta l'escàner
+  const armL = new THREE.Group();
+  armL.position.set(0.26, -0.02, 0.35);
+  armL.add(box(0.1, 0.1, 0.46, suit, 0, 0, 0.2));
+  armL.add(box(0.09, 0.09, 0.09, 0x2a2a2a, 0, 0, 0.46));
+  armL.rotation.y = -0.25;
+  g.add(armL);
+  const armR = new THREE.Group();
+  armR.position.set(-0.26, -0.02, 0.35);
+  armR.add(box(0.1, 0.1, 0.46, suit, 0, 0, 0.2));
+  const scanner = new THREE.Group();
+  scanner.position.set(0, -0.02, 0.5);
+  scanner.add(box(0.12, 0.1, 0.2, 0xf2f2ee, 0, 0, 0));
+  scanner.add(box(0.09, 0.07, 0.03, 0x5ff0d0, 0, 0, 0.11, { emissive: 0x2fd0b0, emissiveIntensity: 1.2 }));
+  const scannerTip = new THREE.Object3D();
+  scannerTip.position.set(0, 0, 0.14);
+  scanner.add(scannerTip);
+  armR.add(scanner);
+  armR.rotation.y = 0.2;
+  g.add(armR);
+  // Cames i aletes (bategen en nedar)
+  const legs = [];
+  for (const sx of [0.12, -0.12]) {
+    const leg = new THREE.Group();
+    leg.position.set(sx, -0.02, -0.38);
+    leg.add(box(0.15, 0.15, 0.62, suit, 0, 0, -0.3));
+    const fin = box(0.24, 0.03, 0.46, 0xf2c230, 0, 0, -0.82);
+    leg.add(fin);
+    g.add(leg);
+    legs.push(leg);
+  }
+  g.userData.parts = { head, armL, armR, scanner, scannerTip, legL: legs[0], legR: legs[1] };
+  return g;
+}
+
+/** Fauna marina per silueta (`form`) a mida real (exagerada una mica perquè es vegi bé). */
+function buildMarine(m) {
+  const g = new THREE.Group();
+  const c = m.colors;
+  const L = Math.max(0.28, m.len * 1.25);
+  const parts = {};
+  const ell = (sx, sy, sz, color, x = 0, y = 0, z = 0, opts) => {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), mat(color, opts));
+    e.scale.set(sx, sy, sz);
+    e.position.set(x, y, z);
+    return e;
+  };
+  const eyes = (x, y, z, r = 0.05) => {
+    for (const s of [1, -1]) g.add(box(r, r, r, 0x1a1410, s * x, y, z));
+  };
+  const tail = (w, h, z, color) => {
+    const t = new THREE.Group();
+    t.position.z = z;
+    // Aleta vertical: pla YZ
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, h / 2, -w), new THREE.Vector3(0, -h / 2, -w)]);
+    geo.computeVertexNormals();
+    t.add(new THREE.Mesh(geo, mat(color, { side: THREE.DoubleSide })));
+    g.add(t);
+    parts.tail = t;
+    return t;
+  };
+  const f = m.form;
+  if (f === 'seahorse') {
+    const s = L;
+    g.add(ell(0.16 * s, 0.5 * s, 0.24 * s, c.body, 0, 0, 0));
+    g.add(ell(0.14 * s, 0.16 * s, 0.22 * s, c.body, 0, 0.32 * s, 0.04 * s));
+    const snout = cyl(0.03 * s, 0.03 * s, 0.18 * s, c.accent, 5);
+    snout.rotation.x = Math.PI / 2;
+    snout.position.set(0, 0.32 * s, 0.2 * s);
+    g.add(snout);
+    for (let i = 0; i < 4; i++) g.add(ell(0.08 * s * (1 - i * 0.18), 0.1 * s, 0.08 * s, c.accent, 0, -0.28 * s - i * 0.08 * s, -0.05 * s * Math.sin(i)));
+    g.add(ell(0.02 * s, 0.22 * s, 0.1 * s, c.belly, 0, 0.05 * s, -0.12 * s));
+    eyes(0.06 * s, 0.35 * s, 0.08 * s, 0.03 * s);
+  } else if (f === 'pipe') {
+    const p = cyl(0.025 * L, 0.02 * L, L, c.body, 6);
+    g.add(p);
+    const sn = cyl(0.012 * L, 0.012 * L, 0.12 * L, c.accent, 5);
+    sn.position.y = 0.55 * L;
+    g.add(sn);
+  } else if (f === 'eel') {
+    parts.segs = [];
+    let parent = g;
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      const seg = new THREE.Group();
+      seg.position.z = i === 0 ? 0 : -L / n;
+      const r = 0.07 * L * (1 - i * 0.1);
+      seg.add(ell(r * 1.6, r * 1.9, L / n * 1.25, i === 0 ? c.body : c.body, 0, 0, -L / n / 2));
+      if (i === 0) {
+        seg.add(box(r * 0.5, r * 0.5, r * 0.5, 0x1a1410, r * 0.7, r * 0.5, L / n * 0.1));
+        seg.add(box(r * 0.5, r * 0.5, r * 0.5, 0x1a1410, -r * 0.7, r * 0.5, L / n * 0.1));
+        if (m.id === 'murena') seg.add(ell(r * 1.7, r * 1.95, L / n * 1.2, c.belly, 0, 0, -L / n / 2, { wireframe: false, transparent: true, opacity: 0.35 }));
+      }
+      parent.add(seg);
+      parts.segs.push(seg);
+      parent = seg;
+    }
+  } else if (f === 'flat' || f === 'ray') {
+    const disc = ell(f === 'ray' ? L * 0.8 : L * 0.55, L * 0.08, f === 'ray' ? L * 0.7 : L, c.body);
+    g.add(disc);
+    for (let i = 0; i < 5; i++) g.add(ell(L * 0.08, L * 0.02, L * 0.08, c.accent, (Math.sin(i * 2.4) * L) * 0.18, L * 0.04, (Math.cos(i * 1.7) * L) * 0.25));
+    if (f === 'ray') {
+      const t = cyl(0.02 * L, 0.01 * L, L * 0.6, c.body, 5);
+      t.rotation.x = Math.PI / 2;
+      t.position.z = -L * 0.6;
+      g.add(t);
+    }
+    for (const s of [1, -1]) g.add(box(L * 0.04, L * 0.04, L * 0.04, 0x1a1410, s * L * 0.05, L * 0.05, L * 0.3));
+  } else {
+    // Peixos «normals»
+    const prop = {
+      fusiform: [0.26, 0.34], slim: [0.18, 0.22], deep: [0.26, 0.6], tall: [0.16, 0.82], scorpion: [0.36, 0.4], goby: [0.24, 0.24],
+    }[f] || [0.26, 0.34];
+    const [w, h] = prop;
+    g.add(ell(w * L, h * L, L * 0.8, c.body, 0, 0, 0));
+    g.add(ell(w * L * 0.92, h * L * 0.55, L * 0.66, c.belly, 0, -h * L * 0.22, 0.02 * L));
+    // Ratlla o taca d'accent
+    if (f === 'slim' || m.id === 'salpa_viva' || m.id === 'llobarro_viu' || m.id === 'cervia') g.add(ell(w * L * 1.02, h * L * 0.12, L * 0.62, c.accent, 0, h * L * 0.08, 0));
+    else g.add(ell(w * L * 1.04, h * L * 0.28, L * 0.14, c.accent, 0, 0, -0.26 * L));
+    // Aleta dorsal
+    const dors = box(0.02 * L, h * L * (f === 'scorpion' ? 0.5 : 0.32), L * 0.36, f === 'scorpion' ? c.accent : c.body, 0, h * L * 0.5, -0.02 * L);
+    g.add(dors);
+    tail(L * 0.26, h * L * 1.05, -L * 0.36, c.body);
+    eyes(w * L * 0.42, h * L * 0.14, L * 0.28, Math.max(0.025, L * 0.05));
+    if (m.id === 'orada_viva') g.add(box(w * L * 0.8, 0.02 * L, 0.04 * L, 0xf2c23a, 0, h * L * 0.22, L * 0.3));
+  }
+  g.userData.parts = parts;
+  return g;
+}
+
+/** Bossa d'una mata de posidònia (diverses fulles en cinta). Geometria per a InstancedMesh. */
+export function posidoniaClusterGeometry() {
+  const geos = [];
+  const n = 7;
+  for (let i = 0; i < n; i++) {
+    const h = 0.7 + ((i * 37) % 10) / 10 * 0.6;
+    const p = new THREE.PlaneGeometry(0.09, h, 1, 4);
+    p.translate(0, h / 2, 0);
+    p.rotateY((i / n) * Math.PI);
+    p.rotateZ((((i * 53) % 7) - 3) * 0.06);
+    p.translate(Math.cos(i * 2.1) * 0.12, 0, Math.sin(i * 2.1) * 0.12);
+    geos.push(p);
+  }
+  return mergeGeometries(geos, false);
+}
+
+/** Mostra del fons (petxina, tub, egagròpila, ampolla o xarxa). */
+function buildSample(type) {
+  const g = new THREE.Group();
+  if (type === 'petxina') {
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf2dcc0));
+    sh.scale.set(1, 0.45, 1.1);
+    g.add(sh);
+  } else if (type === 'sediment') {
+    const t = cyl(0.07, 0.07, 0.36, 0xe8f0f2, 8, { transparent: true, opacity: 0.8 });
+    t.position.y = 0.18;
+    g.add(t);
+    const s = cyl(0.06, 0.06, 0.18, 0xc9a56a, 8);
+    s.position.y = 0.1;
+    g.add(s);
+    g.add(box(0.16, 0.06, 0.16, 0x3a8fb0, 0, 0.38, 0));
+  } else if (type === 'egagropila') {
+    g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), mat(0x8a6a3a)));
+  } else if (type === 'mostra_aigua') {
+    const b = cyl(0.09, 0.09, 0.3, 0xbfe6ee, 8, { transparent: true, opacity: 0.85 });
+    b.position.y = 0.15;
+    g.add(b);
+    g.add(box(0.1, 0.06, 0.1, 0x3a8fb0, 0, 0.33, 0));
+  } else {
+    const net = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.6, 4, 3), mat(0x5a8a8a, { wireframe: true }));
+    net.rotation.x = -Math.PI / 2 + 0.3;
+    g.add(net);
+    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 4), mat(0xe2a03a));
+    fl.position.set(0.35, 0.1, 0.2);
+    g.add(fl);
+  }
+  return g;
+}
+
+/** Boia de busseig amb la bandera (vermella amb franja blanca en diagonal). */
+function buildDiveBuoy() {
+  const g = new THREE.Group();
+  const b = cyl(0.55, 0.75, 0.9, 0xf2f2ee, 10);
+  b.position.y = 0.3;
+  g.add(b);
+  g.add(cyl(0.06, 0.06, 2.6, 0x8a9098, 6).translateY(2));
+  const flag = new THREE.Group();
+  flag.position.set(0.55, 2.8, 0);
+  flag.add(box(1, 0.7, 0.03, 0xd2302a));
+  const stripe = box(1.15, 0.14, 0.035, 0xffffff);
+  stripe.rotation.z = -0.6;
+  flag.add(stripe);
+  g.add(flag);
+  g.userData.parts = { flag };
+  return g;
+}
+
 const builders = {
   boat: buildBoat,
   dog: buildDog,
@@ -679,6 +905,10 @@ const builders = {
   marker: buildMarker,
   beachBoat: buildBeachBoat,
   tree: buildTree,
+  diver: buildDiver,
+  marine: buildMarine,
+  sample: buildSample,
+  diveBuoy: buildDiveBuoy,
 };
 
 const glbSources = new Map();

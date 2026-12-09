@@ -11,6 +11,7 @@
 src/
   config.js            Valors ajustables (TUNING): velocitats, economia, mides de la bodega…
   main.js              Arrencada, bucle de joc i connexió entre mòduls
+  diveMode.js          Mode immersió: entrada/sortida amb fosa, controls, oxigen, escàner i HUD
   index.html, styles.css  Plantilla i estils (fusta, pergamí, botons ≥ 48 px)
   core/                Lògica pura (sense DOM ni Three.js, amb proves)
     cargoGrid.js       Graella de càrrega: col·locar, moure, girar, sense sobreposar
@@ -21,21 +22,24 @@ src/
     worldLayout.js     Costa S→N: 5 dàrsenes (plantilla del Masnou), esculls, baixos, posidònia, fondària, col·lisions
     market.js          Mercats de cada port: horaris, preus i saturació
     fishing.js         Pesca amb canya bàsica
+    diving.js          Bus: estadístiques per equip, moviment, oxigen, fons, escàner i mostres
   data/species.js      Espècies reals (forma a la bodega, preu, colors)
   data/ports.js        Els cinc ports reals, personatges, Calella, Far i Torretes
+  data/marineLife.js   Hàbitats, 31 espècies marines (escàner) i les quatre zones d'immersió
   world/               Renderitzat 3D
     models.js          BIBLIOTECA DE MODELS low-poly per codi + ganxo per a .glb
     environment.js     Cel, cicle de llum (8–20 h) i shader de l'aigua (calma a les dàrsenes, baixos, posidònia)
     coast.js           Costa 3D: ports per estil, pobles, Calella, far, torretes; decorat fusionat per trams
     boat.js            Barca del jugador, gos, estela i suro
     cameraRig.js       Càmera en 3a persona
+    underwater.js      Escena submarina (fons, roques, posidònia instanciada, raigs, criatures, mostres) i càmera del bus
   input/input.js       Teclat, ratolí, tocs i joystick virtual
   ui/                  Interfície (DOM)
     cargoView.js       Bodega tipus puzle (arrossegar amb ratolí o dit)
     screens.js         Pila de pantalles: Bodega, Port (personatge, Llotja segons el mercat, Drassana), Carta, Ajuda, menú
     chart.js           Carta nàutica SVG
     portraits.js       Retrats SVG dels personatges dels ports
-    fishArt.js         Il·lustracions SVG dels peixos
+    fishArt.js         Il·lustracions SVG dels peixos, mostres i fauna (Enciclopèdia)
 tests/core.test.mjs    Proves de lògica (node --test)
 tools/build.mjs        Compila dist/index.html
 tools/e2e.mjs          Prova al navegador (escriptori i mòbil) amb captures a e2e-shots/
@@ -73,3 +77,7 @@ per recuperar-lo: `git clone misteris-maresme.bundle misteris-maresme`.
 11. El rellotge avança navegant; Arenys només ven de 16:00 a 18:30 («Esperar» fins a l'obertura); Balís no té llotja.
 12. Un baix de sorra marca «poc calat» i empeny suaument la barca; a la posidònia no es pot pescar.
 13. La venda es desa de cop abans de l'animació de la subhasta («Saltar» la tanca).
+14. Prop d'una boia, «Bussejar» obre l'escena submarina; WASD/joystick i Pujar/Baixar mouen el bus.
+15. L'oxigen baixa, avisa al 30 % i, a zero, el bus puja sol fins a la barca sense perdre res.
+16. Escanejar una espècie nova l'afegeix a l'Enciclopèdia (C) i es desa; recollir una mostra la porta a la bodega en tornar a la barca.
+17. Les mostres no es venen a la llotja; es lliuren a Mataró. L'equip de busseig es compra a la drassana del port que toca.

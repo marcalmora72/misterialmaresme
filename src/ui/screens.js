@@ -10,11 +10,15 @@ import { getPort } from '../data/ports.js';
 import { marketStatus, fmtHour } from '../core/market.js';
 import { COIN_SVG } from './fishArt.js';
 import { portraitSVG } from './portraits.js';
+import { MARINE, HABITATS, DIVE_ZONES } from '../data/marineLife.js';
+import { marineSVG } from './fishArt.js';
 import { chartSVG, chartLegend } from './chart.js';
 
 const ICONS = {
   hold: '<svg viewBox="0 0 48 48"><rect x="6" y="10" width="36" height="28" rx="4" fill="#c98d52" stroke="#5a3418" stroke-width="3"/><path d="M18 10v28M30 10v28M6 24h36" stroke="#5a3418" stroke-width="3"/></svg>',
   scanner: '<svg viewBox="0 0 48 48"><rect x="8" y="10" width="32" height="6" rx="3" fill="#5f8b8f"/><rect x="21" y="16" width="6" height="10" fill="#3f6b6f"/><path d="M14 30q10 8 20 0M18 36q6 4 12 0" stroke="#2f8f8a" stroke-width="3" fill="none" stroke-linecap="round"/></svg>',
+  fins: '<svg viewBox="0 0 48 48"><path d="M14 8h8v14l6 18H8l6-18z" fill="#f2c230" stroke="#8a6a1a" stroke-width="3" stroke-linejoin="round"/><path d="M28 8h8v14l6 18H28" fill="#f2c230" stroke="#8a6a1a" stroke-width="3" stroke-linejoin="round" opacity=".8"/></svg>',
+  suit: '<svg viewBox="0 0 48 48"><path d="M16 6h16l6 10-6 4v22H16V20l-6-4z" fill="#22506a" stroke="#0f2a3a" stroke-width="3" stroke-linejoin="round"/><path d="M16 24h16" stroke="#2fb0a0" stroke-width="4"/></svg>',
   tank: '<svg viewBox="0 0 48 48"><rect x="16" y="12" width="16" height="30" rx="8" fill="#4f9a6a" stroke="#2c5a3c" stroke-width="3"/><rect x="21" y="5" width="6" height="8" fill="#7a7f86"/><text x="24" y="33" font-size="10" text-anchor="middle" fill="#fff" font-family="sans-serif">O2</text></svg>',
   motor: '<svg viewBox="0 0 48 48"><rect x="10" y="14" width="24" height="20" rx="4" fill="#8a9098" stroke="#4a5058" stroke-width="3"/><circle cx="38" cy="24" r="6" fill="#6a7078"/><path d="M14 20h16M14 26h16" stroke="#4a5058" stroke-width="2"/></svg>',
 };
@@ -28,6 +32,7 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     port: $('screen-port'),
     help: $('screen-help'),
     chart: $('screen-chart'),
+    encyclopedia: $('screen-encyclopedia'),
   };
 
   // ---------- Pila de pantalles ----------
@@ -53,6 +58,7 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     if (name === 'port') renderPort();
     if (name === 'help') game.markHelpSeen();
     if (name === 'chart') renderChart();
+    if (name === 'encyclopedia') renderEncyclopedia();
     refreshVisibility();
     const btn = screens[name].querySelector('[data-act="back"], .btn-primary');
     if (btn) setTimeout(() => btn.focus({ preventScroll: true }), 30);
@@ -174,7 +180,18 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     }
     const s = game.state;
     const st = marketStatus(p, s.time.hour);
-    const items = s.cargo.items;
+    const items = s.cargo.items.filter((i) => getSpecies(i.speciesId).kind !== 'sample');
+    const samples = s.cargo.items.filter((i) => getSpecies(i.speciesId).kind === 'sample');
+    // Mataró: centre de monitoratge de la posidònia (la Biòloga compra les mostres de busseig)
+    let monitor = '';
+    if (p.id === 'mataro') {
+      const sum = samples.reduce((a, i) => a + getSpecies(i.speciesId).price, 0);
+      monitor = `<div class="monitor"><b>Centre de monitoratge de la posidònia</b>
+        <p class="empty" style="margin:4px 0 0">${samples.length ? `Portes ${samples.length} ${samples.length === 1 ? 'mostra' : 'mostres'} de busseig.` : 'Porta mostres del fons (petxines, sediment, egagròpiles, aigua, xarxes perdudes) i la Biòloga te les pagarà.'}</p>
+        <div class="btn-row"><button class="btn btn-primary" data-act="deliver" ${samples.length ? '' : 'disabled'}>Lliurar mostres · <span class="price">${COIN_SVG}${sum}</span></button></div></div>`;
+    } else if (samples.length) {
+      monitor = `<p class="market-closed">Les ${samples.length} mostres de busseig no es venen aquí: les compra la Biòloga de Mataró.</p>`;
+    }
     const groups = {};
     for (const it of items) {
       groups[it.speciesId] = groups[it.speciesId] || { n: 0, sp: getSpecies(it.speciesId), price: game.quote(it.speciesId) };
@@ -198,7 +215,7 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     } else {
       action = '<span class="empty">Torna demà (descansa al port).</span>';
     }
-    slot.innerHTML = `
+    slot.innerHTML = `${monitor}
       <p class="market-intro">${intro}</p>
       ${st.open ? '' : `<p class="market-closed">${st.reason}</p>`}
       ${items.length ? `<ul class="llotja-list">${rows}</ul>` : '<p class="empty">La bodega és buida. Surt a pescar i torna amb captures fresques.</p>'}
@@ -211,6 +228,11 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
       if (!r.ok) { toast(r.reason, 'warn'); return; }
       sfx('coin');
       startAuction(p.market.kind, r.lots, r.earned);
+    };
+    const deliver = slot.querySelector('[data-act="deliver"]');
+    if (deliver) deliver.onclick = () => {
+      const r = game.deliverSamples();
+      if (r.ok) { toast(`La Biòloga t'agraeix les ${r.count} mostres: +${r.earned} monedes`, 'good'); sfx('coin'); } else toast(r.reason, 'warn');
     };
     const wait = slot.querySelector('[data-act="wait"]');
     if (wait) wait.onclick = () => {
@@ -311,16 +333,19 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     } else {
       html += buyCard(ICONS.hold, 'Ampliar la bodega', `${cur.label} ${cur.cols}×${cur.rows} → <b>${next.label} ${next.cols}×${next.rows}</b>. Les captures es queden on són.`, 'buyHold', next.cost);
     }
-    const motor = TUNING.upgrades.motor;
-    if (s.upgrades.motor) {
-      html += `<div class="shop-item"><div class="thumb">${ICONS.motor}</div><div><h4>${motor.name} ✓</h4><p>Instal·lat: més velocitat i els peixos piquen abans.</p></div></div>`;
-    } else if (motor.port === p.id) {
-      html += buyCard(ICONS.motor, motor.name, motor.text, 'buyMotor', motor.cost);
-    } else {
-      html += lockedCard(ICONS.motor, motor.name, `Disponible a ${getPort(motor.port).name}.`);
+    // Millores de la barca i de l'equip de busseig: cada una a la seva drassana
+    const GEAR_ICONS = { motor: ICONS.motor, kit: ICONS.scanner, aletes: ICONS.fins, neopre: ICONS.suit, ampolla: ICONS.tank };
+    for (const [id, up] of Object.entries(TUNING.upgrades)) {
+      if (s.upgrades[id]) {
+        html += `<div class="shop-item owned"><div class="thumb">${GEAR_ICONS[id]}</div><div><h4>${up.name} ✓</h4><p>Ja el tens.</p></div></div>`;
+      } else if (up.port !== p.id) {
+        html += lockedCard(GEAR_ICONS[id], up.name, `Disponible a la drassana ${deName(getPort(up.port).short)}.`);
+      } else if (up.requires && !s.upgrades[up.requires]) {
+        html += lockedCard(GEAR_ICONS[id], up.name, `${up.text} Primer cal: ${TUNING.upgrades[up.requires].name} (${getPort(TUNING.upgrades[up.requires].port).name}).`);
+      } else {
+        html += buyCard(GEAR_ICONS[id], up.name, up.text, 'buy', up.cost).replace('data-act="buy"', `data-act="buy" data-buy="${id}"`);
+      }
     }
-    html += lockedCard(ICONS.scanner, 'Escàner submarí', 'Arribarà aviat, amb el submarinisme.');
-    html += lockedCard(ICONS.tank, "Ampolles d'oxigen", 'Arribaran aviat, amb el submarinisme.');
     slot.innerHTML = `<p class="market-intro">Drassana ${deName(p.short)}.</p>${html}`;
     const b = slot.querySelector('[data-act="buyHold"]');
     if (b) b.onclick = async () => {
@@ -329,13 +354,46 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
       const r = game.buyCargoUpgrade();
       if (r.ok) { toast(`Bodega ampliada: ${r.level.cols}×${r.level.rows}!`, 'good'); sfx('coin'); } else toast(r.reason, 'warn');
     };
-    const m = slot.querySelector('[data-act="buyMotor"]');
-    if (m) m.onclick = async () => {
-      const ok = await modal.ask(`Instal·lar el ${motor.name.toLowerCase()} per ${motor.cost} monedes?`, 'Instal·lar');
-      if (!ok) return;
-      const r = game.buyUpgrade('motor');
-      if (r.ok) { toast('Motor nou! Navegaràs més ràpid i en silenci.', 'good'); sfx('coin'); } else toast(r.reason, 'warn');
-    };
+    for (const btn of slot.querySelectorAll('[data-buy]')) {
+      const id = btn.dataset.buy;
+      const up = TUNING.upgrades[id];
+      btn.onclick = async () => {
+        const ok = await modal.ask(`Comprar ${up.name.toLowerCase()} per ${up.cost} monedes?`, 'Comprar');
+        if (!ok) return;
+        const r = game.buyUpgrade(id);
+        if (!r.ok) { toast(r.reason, 'warn'); return; }
+        sfx('coin');
+        const msg = {
+          motor: 'Motor nou! Navegaràs més ràpid i en silenci.',
+          kit: "Equip de busseig a punt! Busca una boia de busseig i prem Bussejar.",
+          aletes: 'Aletes noves: nedaràs molt més àgil.',
+          neopre: 'Neoprè nou: ja pots baixar als fons de roca.',
+          ampolla: "Ampolla avançada: immersions de més d'un minut i mig!",
+        }[id];
+        toast(msg, 'good');
+      };
+    }
+  }
+
+  // ---------- Enciclopèdia marina ----------
+  function renderEncyclopedia() {
+    const enc = game.state.encyclopedia;
+    const known = MARINE.filter((m) => enc[m.id]).length;
+    let html = `<div class="enc-head"><span class="enc-progress">${known} de ${MARINE.length} espècies catalogades</span>
+      <span class="empty">Escaneja-les sota l'aigua: sense pescar-les ni fer-los mal.</span></div>`;
+    for (const h of Object.values(HABITATS)) {
+      const list = MARINE.filter((m) => m.habitat === h.id);
+      const zone = DIVE_ZONES.find((z) => z.habitat === h.id);
+      html += `<section class="enc-habitat"><h3>${h.name}</h3>${zone ? `<p class="empty" style="margin-top:-4px">Immersió: ${zone.name}</p>` : ''}<div class="enc-grid">`;
+      for (const m of list) {
+        const e = enc[m.id];
+        html += e
+          ? `<div class="enc-card"><div class="art">${marineSVG(m)}</div><div><b>${m.name}</b><i>${m.latin}</i><p>${m.fact}</p><span class="count">Escanejat ${e.n} ${e.n === 1 ? 'cop' : 'cops'}</span></div></div>`
+          : `<div class="enc-card unknown"><div class="art">${marineSVG(m, true)}</div><div><b>???</b><i>${HABITATS[m.habitat].short} · ${m.depth[0]}–${m.depth[1]} m</i><p>Encara no l'has escanejat.</p></div></div>`;
+      }
+      html += '</div></section>';
+    }
+    screens.encyclopedia.querySelector('[data-slot="enc"]').innerHTML = html;
   }
 
   // ---------- Carta nàutica ----------

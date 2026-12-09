@@ -1,4 +1,4 @@
-// Prova de punta a punta al navegador (Chrome sense finestra) de les Fases 1 i 2.
+// Prova de punta a punta al navegador (Chrome sense finestra) de les Fases 1, 2 i 3.
 // Ús: npm run build && npm run e2e   (desa captures a e2e-shots/)
 
 import puppeteer from 'puppeteer-core';
@@ -417,7 +417,7 @@ const inViewport = (r) => r && r.vis && r.x >= 0 && r.y >= 0 && r.x + r.w <= r.v
   await dockAt('balis', 16.5);
   const balis = await M(() => document.querySelector('[data-slot="llotja"]').textContent);
   check('Port Balís no té llotja', /port esportiu/.test(balis));
-  await page.click('[data-act="buyMotor"]');
+  await page.click('[data-buy="motor"]');
   await sleep(200);
   await page.click('#modal [data-act="yes"]');
   await sleep(300);
@@ -481,6 +481,195 @@ const inViewport = (r) => r && r.vis && r.x >= 0 && r.y >= 0 && r.x + r.w <= r.v
     .filter((r) => r.w < 48 || r.h < 48));
   check('Botons del port ≥ 48 px (mòbil, Fase 2)', small.length === 0, JSON.stringify(small));
   check('Sense errors a la consola (mòbil, Fase 2)', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// ======================= FASE 3: SUBMARINISME =======================
+{
+  const { page, errors } = await newPage({ width: 1280, height: 800, deviceScaleFactor: 1 });
+  await page.evaluate(() => window.__maresme.game.newGame());
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__maresme);
+  await sleep(600);
+  const M = (fn, ...a) => page.evaluate(fn, ...a);
+  const toastsText = () => M(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | '));
+  await page.click('#screen-menu [data-act="play"]');
+  await sleep(400);
+  const toZone = (id, dx = 0) => M((id, dx) => { const W = window.__maresme; const z = W.DIVE_ZONES.find((d) => d.id === id); W.boat.setPose({ x: z.x + dx, z: z.z, heading: Math.PI }); }, id, dx);
+
+  // Sense equip no es pot bussejar
+  await toZone('sorra-premia');
+  await sleep(500);
+  check('El botó Bussejar apareix a la boia', !(await M(() => document.querySelector('.dive-btn').hidden)));
+  await page.keyboard.press('KeyE');
+  await sleep(300);
+  check('Sense equip no es busseja (avís amable)', (await M(() => window.__maresme.mode)) === 'play' && /Premià/.test(await toastsText()));
+
+  // Comprar l'equip a la Drassana de Premià
+  await M(() => { const W = window.__maresme; W.game.state.coins = 400; const h = W.LAYOUT.harbors.find((p) => p.id === 'premia'); W.boat.setPose(h.mooring); W.input.emit('port'); });
+  await sleep(400);
+  await page.click('[data-buy="kit"]');
+  await sleep(200);
+  await page.click('#modal [data-act="yes"]');
+  await sleep(300);
+  check("Comprar l'equip de busseig i l'escàner a Premià", (await state(page)).upgrades.kit === true);
+  await page.click('#screen-port [data-act="back"]');
+  await sleep(300);
+
+  // Bussejar a la posidònia (fondejant fora de la praderia → bonificació)
+  await toZone('posidonia-mataro');
+  await sleep(400);
+  const coins0 = (await state(page)).coins;
+  await page.click('.dive-btn');
+  await sleep(1800);
+  check('Bussejar obre el món submarí', await M(() => window.__maresme.mode === 'dive' && window.__maresme.diveMode.active && !document.getElementById('dive-hud').hidden));
+  check('Fondeig fora de la posidònia: bonificació', (await state(page)).coins === coins0 + 8, `${coins0} → ${(await state(page)).coins}`);
+  check("Barra d'oxigen visible", inViewport(await visibleRect(page, '.o2')));
+  check('Botó «Tornar a la barca» visible', inViewport(await visibleRect(page, '[data-action="surface"]')));
+
+  // Nedar: W endavant, Shift baixa
+  const d0 = await M(() => ({ ...window.__maresme.diveMode.diver }));
+  await page.keyboard.down('KeyW'); await page.keyboard.down('ShiftLeft');
+  await sleep(1500);
+  await page.keyboard.up('KeyW'); await page.keyboard.up('ShiftLeft');
+  const d1 = await M(() => ({ ...window.__maresme.diveMode.diver }));
+  check('WASD i Shift mouen el bussejador', Math.hypot(d1.x - d0.x, d1.z - d0.z) > 0.8 && d1.y < d0.y - 0.3, `Δh ${Math.hypot(d1.x - d0.x, d1.z - d0.z).toFixed(1)} Δy ${(d1.y - d0.y).toFixed(1)}`);
+  await page.keyboard.down('Space');
+  await sleep(700);
+  await page.keyboard.up('Space');
+  const d2 = await M(() => ({ ...window.__maresme.diveMode.diver }));
+  check('Espai fa pujar', d2.y > d1.y + 0.2, `${d1.y.toFixed(1)} → ${d2.y.toFixed(1)}`);
+
+  // Escanejar un cavallet de mar: ens hi posem al davant
+  await M(() => {
+    const D = window.__maresme.diveMode;
+    const t = D.layout.creatures.find((c) => c.species === 'cavallet_llarg');
+    Object.assign(D.diver, { x: t.hx, y: t.hy, z: t.hz - 3, vx: 0, vy: 0, vz: 0.5, heading: 0 });
+  });
+  await sleep(250);
+  await page.keyboard.press('KeyF');
+  await sleep(2200);
+  let st = await state(page);
+  check("Escanejar un cavallet de mar l'afegeix a l'enciclopèdia", !!st.encyclopedia.cavallet_llarg, (await toastsText()));
+  await page.screenshot({ path: path.join(shots, '30-escaneig-posidonia.png') });
+
+  // Recollir una mostra amb un clic sobre l'escena
+  await M(() => {
+    const D = window.__maresme.diveMode;
+    const s = D.layout.samples[0];
+    Object.assign(D.diver, { x: s.x, y: s.y + 0.6, z: s.z - 1, vx: 0, vy: 0, vz: 0 });
+  });
+  await sleep(250);
+  check('El botó canvia a «Recollir» a tocar d\'una mostra', (await M(() => document.querySelector('.scan-btn').textContent)) === 'Recollir');
+  await page.mouse.click(640, 420);
+  await sleep(300);
+  st = await state(page);
+  check('Recollir una mostra (es desa a la bossa)', st.diveBag.length === 1, JSON.stringify(st.diveBag));
+  await page.screenshot({ path: path.join(shots, '31-mostra.png') });
+
+  // L'oxigen s'acaba: pujada automàtica i les mostres passen a la bodega
+  await M(() => { window.__maresme.diveMode.diver.oxygen = 0.4; });
+  // La pujada dura uns segons (més en Chrome sense GPU): esperem que torni a la barca
+  await page.waitForFunction(() => window.__maresme.mode === 'play' && !window.__maresme.diveMode.busy, { timeout: 20000 }).catch(() => {});
+  st = await state(page);
+  check("Sense oxigen: pujada segura a la barca", (await M(() => window.__maresme.mode)) === 'play', await toastsText());
+  check('Les mostres passen a la bodega en pujar', st.diveBag.length === 0 && st.cargo.items.some((i) => i.kind === 'sample'));
+
+  // Enciclopèdia (tecla C)
+  await page.keyboard.press('KeyC');
+  await sleep(400);
+  const enc = await M(() => ({ open: !document.getElementById('screen-encyclopedia').hidden, known: document.querySelectorAll('.enc-card:not(.unknown)').length, text: document.querySelector('.enc-progress')?.textContent }));
+  check("L'enciclopèdia mostra l'espècie escanejada", enc.open && enc.known === 1, JSON.stringify(enc));
+  check('Botó Tornar visible a l\'enciclopèdia', inViewport(await visibleRect(page, '#screen-encyclopedia [data-act="back"]')));
+  await page.screenshot({ path: path.join(shots, '32-enciclopedia.png') });
+  await page.keyboard.press('Escape');
+  await sleep(300);
+
+  // Mataró: la Biòloga compra les mostres; el neoprè i les aletes es compren aquí
+  await M(() => { const W = window.__maresme; const h = W.LAYOUT.harbors.find((p) => p.id === 'mataro'); W.boat.setPose(h.mooring); W.input.emit('port'); });
+  await sleep(400);
+  const c1 = (await state(page)).coins;
+  await page.click('[data-act="deliver"]');
+  await sleep(300);
+  st = await state(page);
+  check('Lliurar les mostres a la Biòloga de Mataró', st.coins > c1 && !st.cargo.items.some((i) => i.kind === 'sample'), `${c1} → ${st.coins}`);
+  await M(() => { window.__maresme.game.state.coins = 500; });
+  for (const id of ['neopre', 'aletes']) {
+    await page.click(`[data-buy="${id}"]`);
+    await sleep(150);
+    await page.click('#modal [data-act="yes"]');
+    await sleep(250);
+  }
+  st = await state(page);
+  check('Comprar neoprè i aletes a Mataró', st.upgrades.neopre && st.upgrades.aletes);
+  await page.click('#screen-port [data-act="back"]');
+  await sleep(300);
+
+  // Fons de roca amb neoprè: es pot baixar més de 5 m; Esc torna a la barca
+  await toZone('roca-balis');
+  await sleep(300);
+  await page.keyboard.press('KeyE');
+  await sleep(1800);
+  await page.keyboard.down('ShiftLeft');
+  await sleep(3500);
+  await page.keyboard.up('ShiftLeft');
+  const deep = await M(() => -window.__maresme.diveMode.diver.y);
+  check('Amb neoprè es baixa més de 5 m', deep > 5.2, `${deep.toFixed(1)} m`);
+  await page.screenshot({ path: path.join(shots, '33-roca.png') });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.__maresme.mode === 'play' && !window.__maresme.diveMode.busy, { timeout: 20000 }).catch(() => {});
+  check('Esc torna a la barca', (await M(() => window.__maresme.mode)) === 'play');
+
+  // Recarregar: enciclopèdia i equip desats
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__maresme);
+  st = await state(page);
+  check('Recarregar conserva enciclopèdia i equip', !!st.encyclopedia.cavallet_llarg && st.upgrades.kit && st.upgrades.neopre);
+  check('Sense errors a la consola (Fase 3)', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// Fase 3 en mòbil: controls tàctils d'immersió
+{
+  const { page, errors } = await newPage({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.evaluate(() => { const W = window.__maresme; W.game.newGame(); W.game.state.coins = 300; W.game.setDocked(true, 'premia'); W.game.buyUpgrade('kit'); W.game.setDocked(false); });
+  await page.evaluate(() => document.querySelector('#screen-menu [data-act="play"]').click());
+  await sleep(400);
+  await page.evaluate(() => { const W = window.__maresme; const z = W.DIVE_ZONES[0]; W.boat.setPose({ x: z.x, z: z.z, heading: Math.PI }); });
+  await sleep(500);
+  const db = await visibleRect(page, '.dive-btn');
+  check('Botó Bussejar ≥ 48 px (mòbil)', inViewport(db) && db.w >= 48 && db.h >= 48, JSON.stringify(db));
+  await page.evaluate(() => document.querySelector('.dive-btn').click());
+  await sleep(1800);
+  const btns = await page.evaluate(() => [...document.querySelectorAll('#dive-hud button, #dive-joystick')]
+    .filter((e) => e.offsetParent !== null)
+    .map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent.trim().slice(0, 18) || e.id, w: r.width, h: r.height, ok: r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; }));
+  check("Controls d'immersió visibles i ≥ 48 px (mòbil)", btns.length >= 5 && btns.every((b) => b.w >= 48 && b.h >= 48 && b.ok), JSON.stringify(btns));
+  // Mantenir premut «Baixar» amb el dit
+  const y0 = await page.evaluate(() => window.__maresme.diveMode.diver.y);
+  const r = await visibleRect(page, '.down-btn');
+  const cdp = await page.createCDPSession();
+  const pt = { x: r.x + r.w / 2, y: r.y + r.h / 2, id: 1 };
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pt] });
+  await sleep(1200);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const y1 = await page.evaluate(() => window.__maresme.diveMode.diver.y);
+  check('Mantenir premut «Baixar» submergeix (tàctil)', y1 < y0 - 0.3, `${y0.toFixed(1)} → ${y1.toFixed(1)}`);
+  // Joystick per nedar
+  const j = await visibleRect(page, '#dive-joystick');
+  const c = { x: j.x + j.w / 2, y: j.y + j.h / 2 };
+  const p0 = await page.evaluate(() => ({ x: window.__maresme.diveMode.diver.x, z: window.__maresme.diveMode.diver.z }));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c.x, y: c.y, id: 2 }] });
+  for (let i = 1; i <= 6; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: c.x, y: c.y - i * 9, id: 2 }] }); await sleep(30); }
+  await sleep(1500);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const p1 = await page.evaluate(() => ({ x: window.__maresme.diveMode.diver.x, z: window.__maresme.diveMode.diver.z }));
+  check('El joystick fa nedar el bussejador (tàctil)', Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.6, `${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(1)} m`);
+  await page.screenshot({ path: path.join(shots, '34-immersio-mobil.png') });
+  await page.evaluate(() => document.querySelector('[data-action="surface"]').click());
+  await page.waitForFunction(() => window.__maresme.mode === 'play' && !window.__maresme.diveMode.busy, { timeout: 20000 }).catch(() => {});
+  check('«Tornar a la barca» funciona (mòbil)', (await page.evaluate(() => window.__maresme.mode)) === 'play');
+  check('Sense errors a la consola (mòbil, Fase 3)', errors.length === 0, errors.join(' | '));
   await page.close();
 }
 

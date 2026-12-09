@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Misteris del Maresme</title>
-<meta name="claude:search" content="Joc web 3D de pesca i exploració a la costa del Maresme. Navegues amb una barca de pesca i el teu gos per la costa del Maresme, de Port Masnou a Calella, descobreixes els cinc ports, pesques espècies reals i les col·loques en una bodega tipus puzle. Estil low-poly lluminós i mediterrani, amb controls de teclat, ratolí i tàctils.">
+<meta name="claude:search" content="Joc web 3D de pesca i exploració a la costa del Maresme. Navegues amb una barca de pesca i el teu gos per la costa del Maresme, de Port Masnou a Calella, descobreixes els cinc ports, pesques espècies reals, busseges a la posidònia per escanejar la fauna sense fer-li mal i omples una enciclopèdia marina. Estil low-poly lluminós i mediterrani, amb controls de teclat, ratolí i tàctils.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#4f9fd6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,6 +29,7 @@
   </div>
   <div class="hud-tr">
     <button class="round-btn" data-action="chart" aria-label="Carta nàutica (M)"><span class="ico ico-chart"></span><span class="lbl">Carta</span></button>
+    <button class="round-btn" data-action="encyclopedia" aria-label="Enciclopèdia marina (C)"><span class="ico ico-book"></span><span class="lbl">Fauna</span></button>
     <button class="round-btn" data-action="cargo" aria-label="Bodega (B)"><span class="ico ico-barrel"></span><span class="lbl">Bodega</span></button>
     <button class="round-btn" data-action="help" aria-label="Com es juga (H)"><span class="ico ico-help"></span><span class="lbl">Ajuda</span></button>
   </div>
@@ -36,6 +37,7 @@
   <div class="joystick" id="joystick" aria-label="Joystick per navegar"><div class="joy-ring"></div><div class="joy-knob"></div></div>
   <div class="hud-br">
     <button class="action-btn port-btn" data-action="port" hidden>Amarrar a Port Masnou</button>
+    <button class="action-btn dive-btn" data-action="dive" hidden>Bussejar</button>
     <button class="action-btn fish-btn" data-action="fish">Pescar</button>
   </div>
   <div class="key-hints" data-ref="hints">
@@ -45,9 +47,43 @@
     <span><kbd>E</kbd> amarrar</span>
     <span><kbd>B</kbd> bodega</span>
     <span><kbd>M</kbd> carta</span>
+    <span><kbd>C</kbd> fauna</span>
     <span><kbd>H</kbd> ajuda</span>
   </div>
 </div>
+
+<!-- HUD d'immersió -->
+<div id="dive-hud" class="dive-hud" hidden>
+  <div class="dive-top">
+    <div class="o2" aria-label="Oxigen"><span class="o2-lbl">O<sub>2</sub></span><div class="o2-bar"><div class="o2-fill" data-ref="o2"></div></div><b data-ref="o2txt">50 s</b></div>
+    <div class="dive-chips">
+      <span class="nav-chip"><span class="lbl">Fondària</span> <b data-ref="ddepth">0 m</b></span>
+      <span class="nav-chip"><span class="lbl">Bossa</span> <b data-ref="bag">0</b></span>
+      <span class="nav-chip zone" data-ref="zone"></span>
+    </div>
+  </div>
+  <div class="scan-marker" data-ref="marker" hidden><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="4"/><circle class="scan-prog" cx="32" cy="32" r="26" fill="none" stroke="#6ff6dc" stroke-width="5" stroke-dasharray="163.4" stroke-dashoffset="163.4" transform="rotate(-90 32 32)"/></svg><span data-ref="mlabel">?</span></div>
+  <div class="dive-left">
+    <div class="joystick dive-joy" id="dive-joystick" aria-label="Joystick per nedar"><div class="joy-ring"></div><div class="joy-knob"></div></div>
+  </div>
+  <div class="dive-right">
+    <div class="vert-btns">
+      <button class="action-btn small up-btn" data-hold="up" aria-label="Pujar (Espai)">Pujar</button>
+      <button class="action-btn small down-btn" data-hold="down" aria-label="Baixar (Shift)">Baixar</button>
+    </div>
+    <button class="action-btn scan-btn" data-action="scan">Escanejar</button>
+    <button class="action-btn soft-btn" data-action="surface">Tornar a la barca</button>
+  </div>
+  <div class="key-hints">
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> nedar</span>
+    <span>ratolí: càmera</span>
+    <span><kbd>Espai</kbd> pujar</span>
+    <span><kbd>Shift</kbd> baixar</span>
+    <span>clic o <kbd>F</kbd> escanejar / recollir</span>
+    <span><kbd>Esc</kbd> tornar a la barca</span>
+  </div>
+</div>
+<div id="fade" class="fade" aria-hidden="true"></div>
 
 <!-- Menú inicial -->
 <section id="screen-menu" class="screen menu" hidden>
@@ -127,6 +163,20 @@
   </footer>
 </section>
 
+<!-- Enciclopèdia marina -->
+<section id="screen-encyclopedia" class="screen panel-screen" hidden aria-label="Enciclopèdia marina">
+  <div class="screen-scroll">
+    <div class="wood-panel enc-panel">
+      <h2 class="panel-title">Enciclopèdia marina del Maresme</h2>
+      <div class="parchment" data-slot="enc"></div>
+    </div>
+  </div>
+  <footer class="screen-footer">
+    <span class="save-chip"><span class="tick"></span>Desat automàtic</span>
+    <button class="btn btn-back" data-act="back"><span class="ico ico-back"></span>Tornar</button>
+  </footer>
+</section>
+
 <!-- Ajuda: Com es juga -->
 <section id="screen-help" class="screen panel-screen help" hidden aria-label="Com es juga">
   <div class="screen-scroll">
@@ -143,14 +193,19 @@
             <div class="keys"><span class="ico ico-mouse"></span> arrossega · roda</div><p>Moure la càmera · zoom</p>
             <div class="keys"><kbd>F</kbd></div><p>Pescar i estirar quan pica</p>
             <div class="keys"><kbd>E</kbd></div><p>Amarrar a port (a prop i a poc a poc)</p>
-            <div class="keys"><kbd>B</kbd> · <kbd>M</kbd> · <kbd>H</kbd> · <kbd>Esc</kbd></div><p>Bodega · Carta nàutica · Ajuda · Tornar</p>
+            <div class="keys"><kbd>B</kbd> · <kbd>M</kbd> · <kbd>C</kbd> · <kbd>H</kbd> · <kbd>Esc</kbd></div><p>Bodega · Carta nàutica · Enciclopèdia · Ajuda · Tornar</p>
+            <div class="keys"><kbd>E</kbd> a la boia de busseig</div><p>Bussejar</p>
+            <div class="keys">Sota l'aigua: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Espai</kbd> · <kbd>Shift</kbd></div><p>Nedar · pujar · baixar</p>
+            <div class="keys">clic o <kbd>F</kbd> · <kbd>Esc</kbd></div><p>Escanejar o recollir · tornar a la barca</p>
             <div class="keys"><kbd>R</kbd> o clic dret</div><p>Girar una peça de la bodega</p>
           </div>
           <div class="ctrl-card">
             <h4>Mòbil</h4>
             <div class="keys"><span class="mini-joy"></span></div><p>Joystick a l'esquerra per navegar</p>
             <div class="keys"><span class="pill">Pescar</span></div><p>Botó gran a la dreta; torna'l a tocar quan pica</p>
-            <div class="keys"><span class="pill">Carta</span> <span class="pill">Bodega</span> <span class="pill">Ajuda</span></div><p>A dalt a la dreta</p>
+            <div class="keys"><span class="pill">Carta</span> <span class="pill">Fauna</span> <span class="pill">Bodega</span> <span class="pill">Ajuda</span></div><p>A dalt a la dreta</p>
+            <div class="keys"><span class="pill">Bussejar</span></div><p>Apareix aturat a prop d'una boia de busseig</p>
+            <div class="keys"><span class="pill">Pujar</span> <span class="pill">Baixar</span> <span class="pill">Escanejar</span></div><p>Sota l'aigua (mantén premut Pujar o Baixar)</p>
             <div class="keys">un dit · dos dits</div><p>Arrossega per girar la càmera · pessiga per fer zoom</p>
             <div class="keys">arrossega la peça</div><p>Col·loca-la a la bodega; botó «Girar» per girar-la</p>
           </div>
@@ -163,7 +218,9 @@
           <li><b>Navega cap al nord.</b> Obre la <b>Carta</b> (tecla <kbd>M</kbd>) per veure els ports descoberts, els esculls, els baixos de sorra i la posidònia protegida. Si el fons marca poc calat, gira cap a mar obert. Al final del Maresme t'esperen Calella, el seu far de 1859 i Les Torretes.</li>
           <li><b>Millora a la Drassana.</b> Bodega més gran al Masnou i a Premià; motor silenciós al Port Balís.</li>
           <li><b>Aprofita el dia.</b> El rellotge solar avança mentre navegues, de les 8:00 fins a la tarda daurada de les 20:00. A partir de les 14:00 pots descansar a qualsevol port fins l'endemà.</li>
-          <li class="soon"><b>Busseja, escaneja i resol el Quadern.</b> El submarinisme i el Quadern de Bitàcora per trios arribaran en properes fases.</li>
+          <li><b>Busseja i escaneja.</b> Compra l'equip de busseig i l'escàner a Premià. Atura't a prop d'una <b>boia de busseig</b> (bandera vermella amb franja blanca) i prem <b>Bussejar</b>. Apunta als animals i escaneja'ls: s'afegeixen a l'<b>Enciclopèdia</b> sense fer-los cap mal. Recull mostres del fons (petxines, egagròpiles, trossos de xarxa perduda…) i la Biòloga de Mataró te les comprarà.</li>
+          <li><b>Vigila l'oxigen.</b> Si s'acaba, pujaràs sol a la barca sense perdre res. Aletes i neoprè (Mataró) et deixen nedar més ràpid i baixar dels 5 m; l'ampolla avançada (Arenys) allarga la immersió. A la posidònia, fondeja fora de la praderia: hi guanyes una bonificació.</li>
+          <li class="soon"><b>Resol el Quadern.</b> El Quadern de Bitàcora per trios, l'arqueologia i els temporals arribaran a la propera fase.</li>
         </ol>
         <p class="note">Tot es desa automàticament en aquest navegador després de cada acció.</p>
       </div>

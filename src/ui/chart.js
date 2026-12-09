@@ -4,6 +4,7 @@
 
 import { LAYOUT, coastX } from '../core/worldLayout.js';
 import { PORTS, LANDMARKS, CALELLA } from '../data/ports.js';
+import { DIVE_ZONES } from '../data/marineLife.js';
 import { fmtHour } from '../core/market.js';
 
 const X0 = -190;   // límit oest de la carta (terra)
@@ -45,6 +46,14 @@ function staticLayer() {
     const x = px(r.x);
     const y = py(r.z);
     out += `<path d="M${x - 12},${y}h24M${x},${y - 12}v24" stroke="#5a3a24" stroke-width="5" stroke-linecap="round"/>`;
+  }
+  // Zones d'immersió: bandera de busseig (vermella amb franja blanca)
+  for (const d of DIVE_ZONES) {
+    const x = px(d.x);
+    const y = py(d.z);
+    out += `<circle cx="${x}" cy="${y}" r="${d.radius * 1.4}" fill="rgba(63,166,216,.18)" stroke="#3fa6d8" stroke-width="3" stroke-dasharray="6 6"/>
+      <rect x="${x - 18}" y="${y - 13}" width="36" height="26" fill="#d2302a" stroke="#fff" stroke-width="3"/>
+      <path d="M${x - 18},${y - 13} L${x + 18},${y + 13}" stroke="#fff" stroke-width="6"/>`;
   }
   // Dàrsenes i dics
   for (const h of LAYOUT.harbors) {
@@ -118,5 +127,6 @@ export function chartLegend(state) {
       <li><span class="k k-rock"></span>Escull</li>
       <li><span class="k k-shoal"></span>Baix de sorra (poc calat)</li>
       <li><span class="k k-pos"></span>Posidònia protegida (no es pesca)</li>
+      <li><span class="k k-dive"></span>Boia de busseig (zona d'immersió)</li>
     </ul>`;
 }

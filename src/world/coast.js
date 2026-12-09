@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { LAYOUT, coastX, terrainHeight } from '../core/worldLayout.js';
+import { DIVE_ZONES } from '../data/marineLife.js';
 import { createModel, mat, mergeStatic, PALETTE } from './models.js';
 
 function rng(seed) {
@@ -363,7 +364,16 @@ export function buildCoast(scene) {
     dynamic.group.add(c);
   }
 
-  // Fusionem el decorat estàtic per trams de costa (~300 m): poques crides de dibuix i,
+  // Boies de busseig (Fase 3): bandera vermella amb franja blanca, fàcil de veure des de la barca
+  for (const d of DIVE_ZONES) {
+    const m = createModel('diveBuoy');
+    m.position.set(d.x, 0, d.z);
+    m.scale.setScalar(1.4);
+    dynamic.buoys.push(m);
+    dynamic.group.add(m);
+  }
+
+    // Fusionem el decorat estàtic per trams de costa (~300 m): poques crides de dibuix i,
   // alhora, la càmera pot descartar els trams que no veu (frustum culling).
   const CHUNK = 300;
   const chunks = new Map();

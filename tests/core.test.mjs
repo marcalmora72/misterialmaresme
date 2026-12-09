@@ -398,3 +398,213 @@ test('una barca que entra en un banc de sorra se\'n surt sola, sense danys', () 
   for (let i = 0; i < 60 * 8; i++) stepBoat(b, { throttle: 0, steer: 0 }, 1 / 60, i / 60);
   assert.ok(depthAt(b.x, b.z) >= TUNING.boat.draft, `profunditat final ${depthAt(b.x, b.z).toFixed(2)}`);
 });
+
+// ---------- Fase 3: submarinisme ----------
+import { DIVE_ZONES, MARINE, getMarine, getDiveZone } from '../src/data/marineLife.js';
+import { diverStats, createDiver, stepDiver, beginAscent, zoneLayout, seabedY, findScanTarget, findSample, cargoFits } from '../src/core/diving.js';
+import { inPosidonia, hazardNear, colliders } from '../src/core/worldLayout.js';
+
+function diveReady(coins = 1000) {
+  const { game, storage } = makeGame();
+  game.newGame();
+  game.state.coins = coins;
+  game.setDocked(true, 'premia');
+  assert.ok(game.buyUpgrade('kit').ok, 'equip de busseig a Premià');
+  game.setDocked(false);
+  return { game, storage };
+}
+
+test('les zones d\'immersió són a mar obert, lluny d\'esculls i ports, amb fons de 4–9 m', () => {
+  for (const z of DIVE_ZONES) {
+    assert.equal(hazardNear(z.x, z.z, 0), null, z.id);
+    assert.equal(resolveCollisions(z.x, z.z, TUNING.boat.radius).hit, false, z.id);
+    assert.equal(basinAt(z.x, z.z), null, z.id);
+    assert.ok(z.floor >= 4 && z.floor <= 9, z.id);
+    assert.ok(Math.abs(depthAt(z.x, z.z) - z.floor) < 0.5, `${z.id}: ${depthAt(z.x, z.z)}`);
+    for (const id of z.species) assert.ok(getMarine(id), id);
+    for (const t of z.samples) assert.ok(SPECIES[t] && SPECIES[t].kind === 'sample', t);
+  }
+  // La praderia de posidònia té la boia a la vora: es pot fondejar fora de la praderia
+  const p = getDiveZone('posidonia-mataro');
+  assert.equal(inPosidonia(p.x, p.z), false);
+  assert.ok(inPosidonia(p.x - p.radius + 2, p.z), 'dins el radi hi ha praderia');
+});
+
+test('l\'enciclopèdia inclou les espècies del prompt i la posidònia com a planta', () => {
+  const names = MARINE.map((m) => m.name.toLowerCase()).join('|');
+  for (const n of ['cavallet', 'orada', 'juliola', 'congre', 'escòrpora', 'llenguado', 'llobarro']) assert.ok(names.includes(n), n);
+  assert.match(getMarine('posidonia').fact, /planta marina, no una alga/);
+  assert.ok(MARINE.length >= 28);
+});
+
+test('l\'equip de busseig es compra a Premià; aletes i neoprè a Mataró; ampolla a Arenys', () => {
+  const { game } = makeGame();
+  game.newGame();
+  game.state.coins = 1000;
+  game.setDocked(true, 'mataro');
+  assert.equal(game.buyUpgrade('aletes').ok, false, 'cal el kit primer');
+  game.setDocked(false); game.setDocked(true, 'premia');
+  assert.ok(game.buyUpgrade('kit').ok);
+  game.setDocked(false); game.setDocked(true, 'mataro');
+  assert.ok(game.buyUpgrade('aletes').ok && game.buyUpgrade('neopre').ok);
+  game.setDocked(false); game.setDocked(true, 'arenys');
+  assert.ok(game.buyUpgrade('ampolla').ok);
+  const st = diverStats(game.state.upgrades);
+  assert.equal(st.oxygenSec, 105);
+  assert.equal(st.maxDepth, 9);
+  assert.ok(st.swimSpeed > TUNING.diving.swimSpeed);
+  const base = diverStats({});
+  assert.ok(base.oxygenSec >= 45 && base.oxygenSec <= 60, 'apartat 3.3: 45–60 s');
+});
+
+test('no es pot bussejar sense equip ni lluny de la boia', () => {
+  const { game } = makeGame();
+  game.newGame();
+  const z = DIVE_ZONES[0];
+  assert.equal(game.startDive(z.id, z.x, z.z).ok, false);
+  const r = diveReady();
+  assert.equal(r.game.startDive(z.id, z.x + 200, z.z).ok, false);
+  assert.ok(r.game.startDive(z.id, z.x, z.z).ok);
+});
+
+test('fondejar fora de la posidònia dona una bonificació (un cop al dia)', () => {
+  const { game } = diveReady(100);
+  const p = getDiveZone('posidonia-mataro');
+  const c0 = game.state.coins;
+  const r = game.startDive(p.id, p.x, p.z);
+  assert.ok(r.ok && r.bonus === TUNING.diving.anchorBonus && !r.onMeadow);
+  assert.equal(game.state.coins, c0 + r.bonus);
+  assert.equal(game.startDive(p.id, p.x, p.z).bonus, 0, 'només un cop al dia');
+  const r2 = game.startDive(p.id, p.x - p.radius + 2, p.z);
+  assert.ok(r2.ok && r2.onMeadow && r2.bonus === 0);
+});
+
+test('l\'oxigen s\'acaba i el bussejador puja sol a la barca, sense perdre res', () => {
+  const st = diverStats({});
+  const d = createDiver(st);
+  const layout = zoneLayout(DIVE_ZONES[0]);
+  const floor = (x, z) => seabedY(layout, x, z);
+  const events = [];
+  for (let i = 0; i < 60 * (st.oxygenSec + 5); i++) events.push(...stepDiver(d, { x: 0.5, z: 0 }, -1, 1 / 60, st, floor));
+  assert.ok(events.includes('warn') && events.includes('empty') && events.includes('surfaced'));
+  assert.equal(d.phase, 'done');
+  assert.ok(Math.hypot(d.x, d.z) < 0.01, 'torna al costat de la barca');
+});
+
+test('sense neoprè no es baixa de 5 m; amb neoprè s\'arriba al fons de roca', () => {
+  const zone = getDiveZone('roca-balis');
+  const layout = zoneLayout(zone);
+  const floor = (x, z) => seabedY(layout, x, z);
+  const run = (up) => {
+    const st = diverStats(up);
+    const d = createDiver(st);
+    d.x = 30; d.z = 30; // lluny de les roques altes no garantit: busquem el punt més fons
+    const ev = [];
+    for (let i = 0; i < 60 * 8; i++) ev.push(...stepDiver(d, { x: 0, z: 0 }, -1, 1 / 60, st, floor));
+    return { depth: -d.y, ev };
+  };
+  const a = run({ kit: true });
+  assert.ok(a.depth <= TUNING.diving.maxDepthBase + 0.3, `${a.depth}`);
+  assert.ok(a.ev.includes('cold'));
+  const b = run({ kit: true, neopre: true });
+  assert.ok(b.depth > 5.5, `${b.depth}`);
+});
+
+test('l\'escàner troba el peix de davant i no el de darrere', () => {
+  const d = createDiver(diverStats({}));
+  d.x = 0; d.y = -3; d.z = 0;
+  const targets = [{ id: 'a', x: 0, y: -3, z: 4 }, { id: 'b', x: 0, y: -3, z: -2 }, { id: 'c', x: 0, y: -3, z: 30 }];
+  assert.equal(findScanTarget(d, 0, 1, targets).id, 'a');
+  assert.equal(findScanTarget(d, 0, -1, targets).id, 'b');
+  assert.equal(findScanTarget(d, 1, 0, targets), null);
+});
+
+test('escanejar registra a l\'enciclopèdia i paga la beca només la primera vegada', () => {
+  const { game, storage } = diveReady();
+  const r1 = game.scan('cavallet_llarg');
+  assert.ok(r1.ok && r1.isNew && r1.reward > 0);
+  const r2 = game.scan('cavallet_llarg');
+  assert.ok(r2.ok && !r2.isNew && r2.reward === 0);
+  assert.equal(game.state.encyclopedia.cavallet_llarg.n, 2);
+  assert.equal(game.scan('drac_marí').ok, false);
+  const { game: g2 } = makeGame(storage);
+  g2.load();
+  assert.equal(g2.state.encyclopedia.cavallet_llarg.n, 2, 'desat a localStorage');
+});
+
+test('les mostres van a la bossa i passen a la bodega en pujar a la barca', () => {
+  const { game, storage } = diveReady();
+  const z = getDiveZone('posidonia-mataro');
+  game.startDive(z.id, z.x, z.z);
+  const layout = zoneLayout(z);
+  const s0 = layout.samples[0];
+  assert.ok(game.collectSample(s0.id, s0.type).ok);
+  assert.equal(game.collectSample(s0.id, s0.type).ok, false, 'no es pot recollir dos cops');
+  // Si es tanca la pestanya ara, la bossa és desada
+  const { game: g2 } = makeGame(storage);
+  g2.load();
+  assert.equal(g2.state.diveBag.length, 1);
+  const r = game.board();
+  assert.ok(r.ok && r.added.length === 1);
+  assert.equal(game.state.diveBag.length, 0);
+  assert.ok(game.state.cargo.items.some((i) => i.speciesId === s0.type));
+  // L'endemà es reposen
+  game.state.time.hour = 15; game.setDocked(true, 'mataro'); game.rest(); game.setDocked(false);
+  game.startDive(z.id, z.x, z.z);
+  assert.ok(game.collectSample(s0.id, s0.type).ok);
+});
+
+test('amb la bodega plena no es poden recollir més mostres', () => {
+  const { game } = diveReady();
+  const fill = createGrid(5, 4);
+  assert.equal(cargoFits(fill, Array(20).fill('petxina')), true);
+  assert.equal(cargoFits(fill, Array(21).fill('petxina')), false);
+  for (let i = 0; i < 20; i++) {
+    const c = game.addCatch('juliola');
+    if (!c.ok || !game.autoPlacePending(c.piece.id).ok) { game.release(c.piece.id); break; }
+  }
+  const z = DIVE_ZONES[0];
+  game.startDive(z.id, z.x, z.z);
+  const s = zoneLayout(z).samples.find((x) => SPECIES[x.type].shape.length > 1 || SPECIES[x.type].shape[0].length > 1);
+  assert.equal(game.collectSample(s.id, s.type).ok, false);
+});
+
+test('les mostres no es venen a la llotja: les compra la Biòloga de Mataró', () => {
+  const { game } = diveReady();
+  const z = getDiveZone('posidonia-mataro');
+  game.startDive(z.id, z.x, z.z);
+  for (const s of zoneLayout(z).samples) game.collectSample(s.id, s.type);
+  game.board();
+  game.setDocked(true, 'masnou');
+  assert.equal(game.sellAll().ok, false);
+  assert.equal(game.deliverSamples().ok, false, 'al Masnou no');
+  game.setDocked(false); game.setDocked(true, 'mataro');
+  const c0 = game.state.coins;
+  const r = game.deliverSamples();
+  assert.ok(r.ok && r.earned > 0 && game.state.coins === c0 + r.earned);
+  assert.equal(game.state.cargo.items.filter((i) => SPECIES[i.speciesId].kind === 'sample').length, 0);
+});
+
+test('una partida de la Fase 2 es carrega amb els camps de la Fase 3', () => {
+  const old = createInitialState();
+  delete old.encyclopedia; delete old.diveBag; delete old.diveTaken; delete old.anchorBonus;
+  old.upgrades = { motor: true };
+  const m = migrateState(old);
+  assert.equal(m.upgrades.motor, true);
+  assert.equal(m.upgrades.kit, false);
+  assert.deepEqual(m.diveBag, []);
+  assert.deepEqual(m.encyclopedia, {});
+});
+
+test('cada zona té fauna, mostres i roques dins de l\'àrea, i el fons és sota l\'aigua', () => {
+  for (const z of DIVE_ZONES) {
+    const L = zoneLayout(z);
+    assert.ok(L.creatures.length >= z.species.length);
+    for (const c of L.creatures) {
+      assert.ok(c.hy < 0 && c.hy >= seabedY(L, c.hx, c.hz) - 0.01, `${c.key}`);
+      assert.ok(Math.hypot(c.hx, c.hz) < TUNING.diving.areaRadius + 3);
+    }
+    for (const s of L.samples) assert.ok(s.y < -0.5);
+    assert.ok(seabedY(L, 0, 0) < -3, z.id);
+  }
+});

@@ -79,7 +79,7 @@ export const TUNING = {
     ],
   },
 
-  // Millores de l'embarcació (Fase 2). Les d'equip de busseig arriben a la Fase 3.
+  // Millores de l'embarcació (Fase 2) i equip de busseig (Fase 3).
   upgrades: {
     motor: {
       id: 'motor',
@@ -90,6 +90,44 @@ export const TUNING = {
       biteFactor: 0.7,     // els peixos piquen abans (fa menys soroll)
       text: 'Més velocitat per arribar lluny i menys soroll: els peixos piquen abans.',
     },
+    // ---- Equip de busseig (Fase 3, apartat 3.3) ----
+    kit: {
+      id: 'kit', name: 'Equip de busseig i escàner', port: 'premia', cost: 80,
+      text: "Ampolla d'oxigen bàsica (50 s) i escàner submarí no letal. Permet bussejar a les boies de busseig.",
+    },
+    aletes: {
+      id: 'aletes', name: 'Aletes', port: 'mataro', cost: 70, requires: 'kit', swimFactor: 1.4,
+      text: 'Nedes un 40 % més de pressa per moure\'t amb agilitat per l\'alguer.',
+    },
+    neopre: {
+      id: 'neopre', name: 'Neoprè', port: 'mataro', cost: 80, requires: 'kit', maxDepth: 9,
+      text: 'Abric tèrmic per baixar dels 5 m fins als fons de roca i aigües obertes (fins a 9 m).',
+    },
+    ampolla: {
+      id: 'ampolla', name: "Ampolla d'oxigen avançada", port: 'arenys', cost: 160, requires: 'kit', oxygenSec: 105,
+      text: "Immersions de 105 segons per inspeccionar els fons més llunyans d'Arenys.",
+    },
+  },
+
+  // Submarinisme (Fase 3). Sense morts: si s'acaba l'oxigen, pujada automàtica i segura.
+  diving: {
+    oxygenSec: 50,          // ampolla bàsica (apartat 3.3: 45–60 s)
+    warnAt: 0.3,            // avís quan queda el 30 %
+    maxDepthBase: 5,        // sense neoprè no es baixa de 5 m (el fred et fa pujar suaument)
+    swimSpeed: 3.2,         // m/s horitzontal
+    verticalSpeed: 2.2,     // m/s pujant o baixant
+    accel: 4,
+    drag: 2.2,
+    surfaceY: -0.6,         // el bussejador no surt per damunt d'aquí (cap a fora de l'aigua)
+    areaRadius: 46,         // la zona explorable al voltant de la boia
+    scanRange: 8,
+    scanAngle: 0.8,         // radiants (con davant del bussejador)
+    scanSec: 1.1,
+    collectRange: 2.6,
+    newSpeciesReward: 4,    // beca de recerca per espècie nova
+    anchorBonus: 8,         // fondejar fora de la posidònia
+    ascentSec: 2.2,         // animació de pujada a la barca
+    zoneRadiusStopSpeed: 1.6,
   },
 
   // Cicle dia / tarda (apartat 3.3: jornada de 3–4 minuts).
