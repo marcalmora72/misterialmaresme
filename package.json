@@ -1,0 +1,19 @@
+{
+  "name": "misteris-del-maresme",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Misteris del Maresme — joc web 3D (Three.js). Fase 1.",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "e2e": "node tools/e2e.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "puppeteer-core": "26.1.0"
+  }
+}

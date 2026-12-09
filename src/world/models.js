@@ -1,0 +1,528 @@
+// Biblioteca de models 3D.
+// Ara tots els models són geometries low-poly creades per codi. Cada model té un nom
+// ('boat', 'dog', 'house'…) i es pot substituir per un fitxer .glb sense tocar la resta del joc:
+//
+//   import { registerGLB } from './world/models.js';
+//   registerGLB('boat', 'models/barca.glb', { scale: 1.2, rotationY: Math.PI });
+//
+// createModel(name) retorna sempre un THREE.Group a l'instant (amb el model procedural).
+// Si hi ha un .glb registrat, es carrega en segon pla i substitueix el contingut del grup.
+// Les animacions procedurals (p. ex. la cua del gos) busquen les peces per `userData.parts`;
+// un .glb hauria de portar les seves pròpies animacions (AnimationMixer).
+
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+// ---------- Paleta (inspirada en les làmines de referència) ----------
+export const PALETTE = {
+  hullCream: 0xf3ead8,
+  hullBlue: 0x2f6688,
+  hullRed: 0xb8493a,
+  wood: 0xb5763f,
+  woodDark: 0x7e4f2a,
+  deck: 0xc98d52,
+  cabin: 0xf1e3c6,
+  roof: 0x3d6f8e,
+  window: 0xffd27a,
+  dogWhite: 0xf6f0e4,
+  dogBrown: 0x9a5426,
+  collar: 0xd2402f,
+  terracotta: 0xc8643b,
+  rock: 0xa89a86,
+  concrete: 0xd9cdb6,
+  palmTrunk: 0x8d6a44,
+  palmLeaf: 0x5f9b4a,
+  sand: 0xeed9a8,
+};
+
+const matCache = new Map();
+/** Material mat i facetat (estil low-poly). Es reutilitza per color. */
+export function mat(color, opts = {}) {
+  const key = `${color}|${JSON.stringify(opts)}`;
+  if (!matCache.has(key)) {
+    matCache.set(
+      key,
+      new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.85, metalness: 0, ...opts }),
+    );
+  }
+  return matCache.get(key);
+}
+
+function box(w, h, d, color, x = 0, y = 0, z = 0, opts) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, opts));
+  m.position.set(x, y, z);
+  return m;
+}
+
+function cyl(rt, rb, h, color, seg = 8, opts) {
+  return new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color, opts));
+}
+
+// ---------- Barca de pesca (llaüt amb cabina), proa cap a +Z ----------
+function hullGeometry({ length = 6.4, beam = 1.55, depth = 0.55 } = {}) {
+  // Seccions de popa a proa: [z, mitja mànega relativa, alçada de la borda]
+  const L = length / 2;
+  const S = [
+    [-L, 0.8, 0.85],
+    [-L * 0.62, 0.94, 0.85],
+    [-L * 0.15, 1.0, 0.88],
+    [L * 0.32, 0.93, 0.95],
+    [L * 0.68, 0.64, 1.08],
+    [L * 0.92, 0.28, 1.22],
+    [L * 1.06, 0.0, 1.32],
+  ];
+  const ring = ([z, w, sheer]) => {
+    const hw = w * beam;
+    return [
+      new THREE.Vector3(hw, sheer, z),
+      new THREE.Vector3(hw * 0.86, 0.05, z),
+      new THREE.Vector3(0, -depth, z),
+      new THREE.Vector3(-hw * 0.86, 0.05, z),
+      new THREE.Vector3(-hw, sheer, z),
+    ];
+  };
+  const rings = S.map(ring);
+  const pos = [];
+  const col = [];
+  const cBlue = new THREE.Color(PALETTE.hullBlue);
+  const cCream = new THREE.Color(PALETTE.hullCream);
+  const cRed = new THREE.Color(PALETTE.hullRed);
+  const tri = (a, b, c) => {
+    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    const y = (a.y + b.y + c.y) / 3;
+    const k = y > 0.52 ? cBlue : y > -0.12 ? cCream : cRed;
+    for (let i = 0; i < 3; i++) col.push(k.r, k.g, k.b);
+  };
+  // Afegim una línia intermèdia per a la franja blava: subdividim el tram superior
+  for (let i = 0; i < rings.length - 1; i++) {
+    const A = rings[i];
+    const B = rings[i + 1];
+    for (let j = 0; j < 4; j++) {
+      const a0 = A[j], a1 = A[j + 1], b0 = B[j], b1 = B[j + 1];
+      if (j === 0 || j === 3) {
+        // Franja: tallem el panell superior a mitja alçada
+        const top0 = j === 0 ? a0 : a1;
+        const bot0 = j === 0 ? a1 : a0;
+        const top1 = j === 0 ? b0 : b1;
+        const bot1 = j === 0 ? b1 : b0;
+        const m0 = top0.clone().lerp(bot0, 0.42);
+        const m1 = top1.clone().lerp(bot1, 0.42);
+        if (j === 0) {
+          tri(top0, m0, top1); tri(m0, m1, top1);
+          tri(m0, bot0, m1); tri(bot0, bot1, m1);
+        } else {
+          tri(bot0, m0, bot1); tri(m0, m1, bot1);
+          tri(m0, top0, m1); tri(top0, top1, m1);
+        }
+      } else {
+        tri(a0, a1, b0);
+        tri(a1, b1, b0);
+      }
+    }
+  }
+  // Mirall del costat de babord: l'ordre dels vèrtexs ja és simètric; tanquem la popa (ispó)
+  const T = rings[0];
+  tri(T[0], T[4], T[1]);
+  tri(T[1], T[4], T[3]);
+  tri(T[1], T[3], T[2]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return { geometry: g, sections: S, beam };
+}
+
+function buildBoat({ colors = {}, withCabin = true, scale = 1 } = {}) {
+  const g = new THREE.Group();
+  const hull = hullGeometry();
+  const hullMesh = new THREE.Mesh(
+    hull.geometry,
+    new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8, side: THREE.DoubleSide }),
+  );
+  if (colors.tint) hullMesh.material.color = new THREE.Color(colors.tint);
+  g.add(hullMesh);
+
+  // Coberta: polígon que segueix la borda
+  const shape = new THREE.Shape();
+  const S = hull.sections;
+  S.forEach(([z, w], i) => (i === 0 ? shape.moveTo(w * hull.beam * 0.95, z) : shape.lineTo(w * hull.beam * 0.95, z)));
+  [...S].reverse().forEach(([z, w]) => shape.lineTo(-w * hull.beam * 0.95, z));
+  const deckGeo = new THREE.ShapeGeometry(shape);
+  deckGeo.rotateX(Math.PI / 2);
+  const deck = new THREE.Mesh(deckGeo, mat(colors.deck || PALETTE.deck, { side: THREE.DoubleSide }));
+  deck.position.y = 0.72;
+  g.add(deck);
+
+  // Regala de fusta (borda)
+  for (const side of [1, -1]) {
+    for (let i = 0; i < S.length - 1; i++) {
+      const [z0, w0, s0] = S[i];
+      const [z1, w1, s1] = S[i + 1];
+      const a = new THREE.Vector3(side * w0 * hull.beam, s0, z0);
+      const b = new THREE.Vector3(side * w1 * hull.beam, s1, z1);
+      const len = a.distanceTo(b);
+      const rail = box(0.14, 0.12, len + 0.05, PALETTE.woodDark);
+      rail.position.copy(a).lerp(b, 0.5);
+      rail.lookAt(b);
+      g.add(rail);
+    }
+  }
+  // Roda de proa (pal vertical a la proa, com a les làmines)
+  const stem = box(0.16, 0.9, 0.16, PALETTE.wood, 0, 1.55, 3.32);
+  stem.rotation.x = 0.15;
+  g.add(stem);
+
+  const parts = {};
+  if (withCabin) {
+    const cabin = new THREE.Group();
+    cabin.add(box(1.8, 1.25, 1.6, PALETTE.cabin, 0, 0.62, 0));
+    cabin.add(box(2.1, 0.16, 1.95, colors.roof || PALETTE.roof, 0, 1.33, 0));
+    cabin.add(box(1.5, 0.05, 0.05, PALETTE.woodDark, 0, 1.25, 0.82));
+    // Finestres il·luminades (càlides, mai inquietants)
+    const winMat = { emissive: PALETTE.window, emissiveIntensity: 0.55 };
+    for (const x of [-0.5, 0, 0.5]) cabin.add(box(0.36, 0.42, 0.04, PALETTE.window, x, 0.85, 0.81, winMat));
+    for (const s of [1, -1]) {
+      cabin.add(box(0.04, 0.4, 0.5, PALETTE.window, s * 0.91, 0.85, 0.25, winMat));
+      cabin.add(box(0.04, 0.4, 0.4, PALETTE.window, s * 0.91, 0.85, -0.4, winMat));
+    }
+    cabin.add(box(0.5, 0.95, 0.04, PALETTE.wood, 0.45, 0.48, -0.81)); // porta
+    // Radar i fanals
+    const radar = cyl(0.22, 0.26, 0.24, 0xf2f2ee, 10);
+    radar.position.set(-0.35, 1.53, 0.1);
+    cabin.add(radar);
+    for (const s of [1, -1]) {
+      const lantern = box(0.18, 0.26, 0.18, 0xffd98a, s * 1.0, 1.0, 0.7, { emissive: 0xffc062, emissiveIntensity: 0.8 });
+      cabin.add(lantern);
+    }
+    cabin.position.set(0, 0.72, -0.55);
+    g.add(cabin);
+
+    // Pal, botavara i obencs
+    const mast = cyl(0.07, 0.09, 4.6, PALETTE.wood, 6);
+    mast.position.set(0, 3.0, 1.15);
+    g.add(mast);
+    const boom = cyl(0.05, 0.05, 2.4, PALETTE.wood, 6);
+    boom.rotation.x = Math.PI / 2 - 0.25;
+    boom.position.set(0, 2.35, 0.1);
+    g.add(boom);
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x6b5236 });
+    const top = new THREE.Vector3(0, 5.25, 1.15);
+    for (const p of [[0, 1.3, 3.35], [0.95, 0.9, -1.2], [-0.95, 0.9, -1.2], [1.2, 0.95, 1.3], [-1.2, 0.95, 1.3]]) {
+      const geo = new THREE.BufferGeometry().setFromPoints([top, new THREE.Vector3(...p)]);
+      g.add(new THREE.Line(geo, lineMat));
+    }
+    // Bóta i caixes a popa
+    const barrel = cyl(0.3, 0.3, 0.6, PALETTE.woodDark, 10);
+    barrel.position.set(0.8, 1.02, -2.2);
+    g.add(barrel);
+    g.add(box(0.6, 0.45, 0.6, PALETTE.wood, -0.75, 0.95, -2.15));
+    g.add(box(0.45, 0.3, 0.45, 0xc9a26b, -0.7, 1.32, -2.1));
+    // Defenses blanques
+    for (const s of [1, -1]) {
+      for (const z of [-1.6, 0.4]) {
+        const f = cyl(0.14, 0.14, 0.5, 0xf5f5f0, 8);
+        f.position.set(s * 1.6, 0.45, z);
+        g.add(f);
+      }
+    }
+    // Punt on va el gos (proa)
+    const dogSpot = new THREE.Object3D();
+    dogSpot.position.set(0, 0.74, 2.05);
+    g.add(dogSpot);
+    parts.dogSpot = dogSpot;
+    // Punt de la canya (per al suro)
+    const rodTip = new THREE.Object3D();
+    rodTip.position.set(1.7, 2.6, -1.8);
+    g.add(rodTip);
+    parts.rodTip = rodTip;
+    const rod = cyl(0.025, 0.04, 2.6, 0x4b3a2a, 5);
+    rod.position.set(1.25, 1.75, -1.9);
+    rod.rotation.z = -0.55;
+    rod.visible = false;
+    g.add(rod);
+    parts.rod = rod;
+  } else {
+    // Llaüt petit amarrat: només una tenda i un pal curt
+    g.add(box(1.2, 0.5, 1.2, colors.roof || PALETTE.roof, 0, 0.98, -0.6));
+    const m = cyl(0.06, 0.07, 2.4, PALETTE.wood, 6);
+    m.position.set(0, 1.9, 1.0);
+    g.add(m);
+  }
+  g.scale.setScalar(scale);
+  g.userData.parts = parts;
+  return g;
+}
+
+// ---------- Gos fidel (espanyol bretó blanc i marró) ----------
+function buildDog() {
+  const g = new THREE.Group();
+  const W = PALETTE.dogWhite;
+  const B = PALETTE.dogBrown;
+  const body = new THREE.Group();
+  body.add(box(0.42, 0.36, 0.8, W, 0, 0.42, 0));
+  body.add(box(0.44, 0.12, 0.42, B, 0, 0.62, -0.12)); // taca del llom
+  body.add(box(0.36, 0.42, 0.3, W, 0, 0.52, 0.32)); // pit
+  for (const [x, z] of [[0.13, 0.28], [-0.13, 0.28], [0.13, -0.28], [-0.13, -0.28]]) {
+    body.add(box(0.11, 0.3, 0.11, W, x, 0.15, z));
+  }
+  g.add(body);
+
+  const head = new THREE.Group();
+  head.add(box(0.34, 0.32, 0.34, B, 0, 0, 0));
+  head.add(box(0.12, 0.3, 0.05, W, 0, 0.02, 0.17)); // clapa blanca
+  head.add(box(0.2, 0.16, 0.22, W, 0, -0.07, 0.25)); // morro
+  head.add(box(0.08, 0.06, 0.05, 0x2a1d17, 0, -0.01, 0.37)); // nas
+  for (const s of [1, -1]) head.add(box(0.05, 0.05, 0.02, 0x221a14, s * 0.09, 0.06, 0.175)); // ulls
+  const tongue = box(0.08, 0.02, 0.1, 0xe67a7a, 0, -0.17, 0.3);
+  head.add(tongue);
+  const earL = new THREE.Group();
+  earL.add(box(0.08, 0.24, 0.16, B, 0, -0.1, 0));
+  earL.position.set(0.19, 0.12, -0.02);
+  const earR = earL.clone();
+  earR.position.x = -0.19;
+  head.add(earL, earR);
+  head.position.set(0, 0.86, 0.42);
+  g.add(head);
+  // Collar
+  g.add(box(0.38, 0.07, 0.3, PALETTE.collar, 0, 0.7, 0.36));
+
+  const tail = new THREE.Group();
+  const tailMesh = box(0.07, 0.07, 0.32, W, 0, 0, -0.16);
+  tail.add(tailMesh);
+  tail.position.set(0, 0.6, -0.4);
+  tail.rotation.x = 0.6;
+  g.add(tail);
+
+  g.userData.parts = { body, head, tail, earL, earR, tongue };
+  g.scale.setScalar(1.35);
+  return g;
+}
+
+// ---------- Gavina ----------
+function buildGull() {
+  const g = new THREE.Group();
+  g.add(box(0.18, 0.18, 0.6, 0xffffff, 0, 0, 0));
+  g.add(box(0.12, 0.12, 0.16, 0xffffff, 0, 0.06, 0.34));
+  g.add(box(0.05, 0.04, 0.12, 0xf0b23a, 0, 0.05, 0.47));
+  const wl = new THREE.Group();
+  wl.add(box(0.8, 0.03, 0.26, 0xe9eef2, 0.4, 0, 0));
+  wl.add(box(0.2, 0.035, 0.2, 0x4a4f55, 0.75, 0, -0.02));
+  const wr = wl.clone();
+  wr.scale.x = -1;
+  g.add(wl, wr);
+  g.userData.parts = { wl, wr };
+  return g;
+}
+
+// ---------- Edificis i decorat del port ----------
+function gableRoof(w, d, h, color) {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2 - 0.25, 0);
+  s.lineTo(0, h);
+  s.lineTo(w / 2 + 0.25, 0);
+  s.lineTo(-w / 2 - 0.25, 0);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: d + 0.5, bevelEnabled: false });
+  geo.translate(0, 0, -(d + 0.5) / 2);
+  return new THREE.Mesh(geo, mat(color));
+}
+
+function buildHouse({ w = 6, d = 6, h = 6, color = 0xf2c38b, roof = PALETTE.terracotta, shutters = 0x3f7f6a, floors = 2 } = {}) {
+  const g = new THREE.Group();
+  g.add(box(w, h, d, color, 0, h / 2, 0));
+  const r = gableRoof(w, d, 1.6, roof);
+  r.position.y = h;
+  g.add(r);
+  // Finestres amb porticons a la façana que mira al mar (+X local)
+  const cols = Math.max(1, Math.floor(d / 2.2));
+  for (let f = 0; f < floors; f++) {
+    for (let c = 0; c < cols; c++) {
+      const z = -d / 2 + (c + 0.5) * (d / cols);
+      const y = 1.6 + f * (h / floors);
+      g.add(box(0.1, 1.1, 0.7, 0x5a4636, w / 2 + 0.02, y, z));
+      g.add(box(0.12, 1.1, 0.28, shutters, w / 2 + 0.04, y, z - 0.5));
+      g.add(box(0.12, 1.1, 0.28, shutters, w / 2 + 0.04, y, z + 0.5));
+    }
+  }
+  return g;
+}
+
+function buildPalm(height = 6) {
+  const g = new THREE.Group();
+  const segs = 5;
+  for (let i = 0; i < segs; i++) {
+    const s = cyl(0.22 - i * 0.02, 0.26 - i * 0.02, height / segs, PALETTE.palmTrunk, 6);
+    s.position.set(i * 0.06, (i + 0.5) * (height / segs), 0);
+    g.add(s);
+  }
+  for (let i = 0; i < 7; i++) {
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.45, 3, 4), mat(PALETTE.palmLeaf));
+    leaf.scale.z = 0.25;
+    leaf.position.set(0.3, height, 0);
+    const pivot = new THREE.Group();
+    pivot.rotation.y = (i / 7) * Math.PI * 2;
+    leaf.rotation.z = -Math.PI / 2 - 0.5;
+    leaf.position.x = 1.4;
+    leaf.position.y = height - 0.4;
+    pivot.add(leaf);
+    g.add(pivot);
+  }
+  return g;
+}
+
+function buildRock(r = 3, color = PALETTE.rock, seed = 1) {
+  const geo = new THREE.DodecahedronGeometry(r, 0);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const k = 0.8 + 0.35 * Math.abs(Math.sin(i * 12.9898 * seed));
+    p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k);
+  }
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, mat(color));
+}
+
+function buildBuoy(color = 'green') {
+  const g = new THREE.Group();
+  const c = color === 'green' ? 0x2f9a5a : 0xd24a3a;
+  const base = cyl(0.9, 1.1, 1.0, c, 10);
+  base.position.y = 0.2;
+  g.add(base);
+  const cage = cyl(0.35, 0.55, 1.8, c, 6);
+  cage.position.y = 1.5;
+  g.add(cage);
+  if (color === 'green') {
+    const top = cyl(0.4, 0.4, 0.4, c, 6);
+    top.position.y = 2.6;
+    g.add(top);
+  } else {
+    const top = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.6, 6), mat(c));
+    top.position.y = 2.7;
+    g.add(top);
+  }
+  const lamp = box(0.2, 0.25, 0.2, 0xfff1c2, 0, 3.05, 0, { emissive: 0xfff1c2, emissiveIntensity: 0.6 });
+  g.add(lamp);
+  return g;
+}
+
+/** Fanal de bocana (torre petita de port, verda) */
+function buildHarbourLight(color = 0x2f9a5a) {
+  const g = new THREE.Group();
+  const t = cyl(0.9, 1.2, 6, 0xf4efe6, 8);
+  t.position.y = 3;
+  g.add(t);
+  for (const y of [1.5, 3.5]) {
+    const band = cyl(1.0, 1.05, 0.9, color, 8);
+    band.position.y = y;
+    g.add(band);
+  }
+  const lamp = cyl(0.6, 0.6, 0.9, 0xfff1c2, 8, { emissive: 0xffe3a0, emissiveIntensity: 0.5 });
+  lamp.position.y = 6.5;
+  g.add(lamp);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.8, 8), mat(color));
+  cap.position.y = 7.3;
+  g.add(cap);
+  return g;
+}
+
+/** Drassana: nau amb porta gran i una grada amb un casc en reparació */
+function buildShipyard() {
+  const g = new THREE.Group();
+  g.add(box(10, 6, 12, 0xe9d7b5, 0, 3, 0));
+  const roof = gableRoof(10, 12, 2.4, 0x9c4f32);
+  roof.position.y = 6;
+  roof.rotation.y = Math.PI / 2;
+  g.add(roof);
+  g.add(box(0.2, 4.4, 6, 0x6b4a2c, 5.05, 2.2, 0)); // porta gran
+  g.add(box(0.25, 0.25, 6.4, 0x8d6a44, 5.1, 4.5, 0));
+  const ramp = box(10, 0.4, 5, 0xbfae92, 9.5, 0.1, 0);
+  ramp.rotation.z = -0.08;
+  g.add(ramp);
+  return g;
+}
+
+/** Llotja: edifici allargat amb arcades */
+function buildLlotja() {
+  const g = new THREE.Group();
+  g.add(box(8, 5, 16, 0xf0e2c4, 0, 2.5, 0));
+  const roof = gableRoof(8, 16, 1.8, PALETTE.terracotta);
+  roof.position.y = 5;
+  roof.rotation.y = 0;
+  g.add(roof);
+  for (let i = 0; i < 4; i++) {
+    g.add(box(0.15, 2.6, 2.4, 0x6e8fa3, 4.02, 1.4, -5.4 + i * 3.6));
+  }
+  g.add(box(0.2, 0.8, 9, 0x2f6688, 4.1, 4.1, 0)); // rètol
+  return g;
+}
+
+function buildCloud(seed = 1) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1, emissive: 0xffe9d2, emissiveIntensity: 0.35 });
+  const n = 4 + (seed % 3);
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Mesh(new THREE.IcosahedronGeometry(6 + ((seed * (i + 3)) % 5), 0), m);
+    s.position.set(i * 8 - n * 4, ((seed + i) % 3) * 2, ((seed * i) % 5) - 2);
+    s.scale.y = 0.6;
+    g.add(s);
+  }
+  return g;
+}
+
+// ---------- Registre ----------
+const builders = {
+  boat: buildBoat,
+  dog: buildDog,
+  gull: buildGull,
+  house: buildHouse,
+  palm: buildPalm,
+  rock: buildRock,
+  buoy: buildBuoy,
+  harbourLight: buildHarbourLight,
+  shipyard: buildShipyard,
+  llotja: buildLlotja,
+  cloud: buildCloud,
+};
+
+const glbSources = new Map();
+let loader = null;
+
+/** Registra un .glb per substituir un model procedural. */
+export function registerGLB(name, url, { scale = 1, rotationY = 0, offset = [0, 0, 0] } = {}) {
+  glbSources.set(name, { url, scale, rotationY, offset });
+}
+
+/**
+ * Crea un model pel nom. `...args` es passen al constructor procedural.
+ * Retorna un Group al moment; si hi ha .glb registrat el substitueix quan acaba de carregar.
+ */
+export function createModel(name, ...args) {
+  const build = builders[name];
+  if (!build) throw new Error(`Model desconegut: ${name}`);
+  const holder = new THREE.Group();
+  holder.name = name;
+  const proc = build(...args);
+  holder.add(proc);
+  holder.userData.parts = proc.userData.parts || {};
+
+  const src = glbSources.get(name);
+  if (src) {
+    loader = loader || new GLTFLoader();
+    loader.load(
+      src.url,
+      (gltf) => {
+        const scene = gltf.scene;
+        scene.scale.setScalar(src.scale);
+        scene.rotation.y = src.rotationY;
+        scene.position.set(...src.offset);
+        // Conservem els punts d'ancoratge (p. ex. on seu el gos) del model procedural
+        proc.traverse((o) => {
+          if (o.isMesh || o.isLine) o.visible = false;
+        });
+        holder.add(scene);
+        holder.userData.gltf = gltf;
+      },
+      undefined,
+      (err) => console.warn(`[models] No s'ha pogut carregar ${src.url}; es manté el model procedural.`, err),
+    );
+  }
+  return holder;
+}

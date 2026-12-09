@@ -1,0 +1,85 @@
+// Valors ajustables del joc (TUNING). Tots els números de ritme i economia viuen aquí.
+// Referència: CLAUDE-maresme-3d-v6.md, apartat 3.3 (partida de ~20 minuts).
+
+export const TUNING = {
+  save: {
+    key: 'misteris-maresme:save:v1',
+    backupKey: 'misteris-maresme:save:v1:backup',
+    version: 1,
+    // Desat periòdic de la posició de la barca (la resta es desa a cada acció).
+    positionIntervalSec: 5,
+  },
+
+  // 1 unitat del món ≈ 1 metre.
+  boat: {
+    // Velocitat màxima pensada perquè a la Fase 2 hi hagi 30–45 s entre ports (~300–400 m).
+    maxSpeed: 10,          // m/s endavant
+    maxReverse: 3.5,       // m/s enrere
+    accel: 4.2,            // m/s² amb gas a fons
+    drag: 0.55,            // fricció proporcional a la velocitat (planeja suau quan deixes anar)
+    turnRate: 1.15,        // rad/s a velocitat de creuer
+    minTurnFactor: 0.35,   // capacitat de gir a velocitat zero (el timó necessita una mica de flux)
+    turnSmoothing: 5,      // suavitat de la resposta del timó
+    radius: 3.2,           // radi de col·lisió
+    bounce: 0.25,          // quanta velocitat conserva en un topada suau
+    bobSpring: 9,          // rigidesa de la flotació
+    bobDamping: 4.5,
+  },
+
+  camera: {
+    distance: 17,
+    minDistance: 9,
+    maxDistance: 34,
+    height: 6.5,
+    pitchMin: 0.08,
+    pitchMax: 1.15,
+    defaultPitch: 0.42,
+    defaultYawOffset: 0.42, // una mica de costat: així es veu el gos a la proa
+    followLerp: 4,
+    autoRecenterAfterSec: 2.5,
+  },
+
+  water: {
+    size: 900,
+    segments: 150,
+  },
+
+  // Món de la Fase 1: només el Port Masnou i el seu tram de mar.
+  // Eix: nord = -Z, la costa queda a l'oest (-X) i el mar obert a l'est (+X).
+  world: {
+    coastX: -70,           // línia de platja aproximada
+    seaLimitX: 340,        // més enllà, un corrent suau et retorna cap a la costa
+    northLimitZ: -380,     // la Fase 2 obrirà el tram nord
+    southLimitZ: 260,
+  },
+
+  port: {
+    id: 'masnou',
+    name: 'Port Masnou',
+    dockRadius: 20,        // distància per poder amarrar
+    maxDockSpeed: 4.5,     // m/s: cal arribar a poc a poc per amarrar
+  },
+
+  fishing: {
+    minDistanceFromMooring: 55, // no es pesca dins la dàrsena
+    maxSpeedToCast: 1.6,        // cal estar gairebé aturat
+    biteMinSec: 1.4,
+    biteMaxSec: 3.2,
+    reactWindowSec: 1.8,        // temps generós per estirar quan pica
+    pendingMax: 1,              // la captura nova s'ha de col·locar abans de tornar a pescar
+  },
+
+  // Bodega: nivells de la graella (es comença petita, com diu el Nivell 1).
+  cargo: {
+    levels: [
+      { cols: 5, rows: 4, cost: 0, label: 'Bodega petita' },
+      { cols: 5, rows: 5, cost: 70, label: 'Bodega ampliada' },
+      { cols: 6, rows: 5, cost: 140, label: 'Bodega gran' },
+    ],
+  },
+
+  economy: {
+    startCoins: 20,
+    // Primera venda a la subhasta cantada: ~100 monedes en 2–3 minuts (apartat 3.3).
+  },
+};
