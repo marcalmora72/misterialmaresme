@@ -118,6 +118,31 @@ export function applyTimeOfDay(hour, { lights, scene }) {
   if (scene && scene.fog) scene.fog.color.copy(SKY.fog);
 }
 
+const STORM_SKY = new THREE.Color(0x9aa8ae);
+const STORM_FOG = new THREE.Color(0xb4bec0);
+
+/**
+ * Temporal costaner suau (Fase 4): cel més gris, menys sol i horitzó més proper, sense foscor.
+ * Es crida després d'applyTimeOfDay. `k` ∈ [0, 1].
+ */
+export function applyWeather(k, { lights, scene }) {
+  if (scene && scene.fog) {
+    scene.fog.near = 220 - 70 * k;
+    scene.fog.far = 700 - 180 * k;
+  }
+  if (k <= 0) return;
+  SKY.zenith.lerp(STORM_SKY, k * 0.5);
+  SKY.horizon.lerp(STORM_FOG, k * 0.5);
+  SKY.fog.lerp(STORM_FOG, k * 0.55);
+  SKY.waterSky.lerp(STORM_SKY, k * 0.5);
+  SKY.sunColor.lerp(STORM_FOG, k * 0.4);
+  if (lights) {
+    lights.sun.intensity *= 1 - 0.35 * k;
+    lights.hemi.intensity *= 1 - 0.12 * k;
+  }
+  if (scene && scene.fog) scene.fog.color.copy(SKY.fog);
+}
+
 const NB = LAYOUT.harbors.length;
 const NS = LAYOUT.shoals.length;
 
@@ -147,6 +172,8 @@ export function createWater() {
       shoals: { value: shoals },
       posidonia: { value: new THREE.Vector4(P.x, P.z, P.rx, P.rz) },
       beachX: { value: COAST_X },
+      seaGain: { value: 1 },
+      storm: { value: 0 },
     },
     vertexShader: /* glsl */ `
       uniform float time; uniform vec4 basins[${NB}];
@@ -173,7 +200,7 @@ export function createWater() {
       uniform float time; uniform vec3 sunDir; uniform vec3 sunColor; uniform vec3 skyColor;
       uniform vec3 deep; uniform vec3 shallow; uniform vec3 sand; uniform vec3 seagrass;
       uniform vec3 fogColor; uniform float fogNear; uniform float fogFar; uniform float beachX;
-      uniform vec3 shoals[${NS}]; uniform vec4 posidonia;
+      uniform vec3 shoals[${NS}]; uniform vec4 posidonia; uniform float storm;
       varying vec3 vWorld; varying float vH;
       // Ha de coincidir amb coastX() de worldLayout.js
       float coastAt(float z) {
@@ -198,6 +225,8 @@ export function createWater() {
         float pe = 1.0 - smoothstep(0.75, 1.0, length(q));
         float blades = 0.55 + 0.45 * sin(vWorld.x * 0.35 + sin(vWorld.z * 0.21) * 2.0);
         base = mix(base, seagrass, pe * 0.45 * blades);
+        // Temporal suau: aigua més grisa i tèrbola (sense foscor)
+        base = mix(base, vec3(0.36, 0.52, 0.5), storm * 0.4);
         float diff = max(dot(n, sunDir), 0.0);
         vec3 col = base * (0.62 + 0.5 * diff);
         float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
@@ -217,8 +246,12 @@ export function createWater() {
   const step = size / segments;
   return {
     mesh,
-    update(t, focus) {
+    update(t, focus, storm = 0, gain = 1) {
       m.uniforms.time.value = t;
+      m.uniforms.storm.value = storm;
+      m.uniforms.seaGain.value = gain;
+      m.uniforms.fogNear.value = 220 - 70 * storm;
+      m.uniforms.fogFar.value = 640 - 160 * storm;
       mesh.position.x = Math.round(focus.x / step) * step;
       mesh.position.z = Math.round(focus.z / step) * step;
     },

@@ -2,11 +2,14 @@
 // Fons segons l'hàbitat (praderia de posidònia, sorra, roca o aigües obertes), raigs de sol,
 // càustiques, partícules, fauna real animada, mostres i el bussejador en 3a persona.
 // Sense foscor ni monstres: la claredat de l'aigua i l'hora del dia només en tenyeixen el color.
+// Fase 4: derelictes i àmfores als jaciments, i aigua tèrbola durant els temporals suaus.
 
 import * as THREE from 'three';
 import { createModel, mat, posidoniaClusterGeometry, mergeStatic } from './models.js';
 import { seabedY, creaturePos } from '../core/diving.js';
 import { getMarine } from '../data/marineLife.js';
+import { stormClarity } from '../core/weather.js';
+import './archaeoModels.js';
 
 const HABITAT_LOOK = {
   posidonia: { sand: 0xe6d6a8, sand2: 0xcdbd8a, rock: 0x9a9080, water: 0x5fc4d0, deep: 0x2f8fa8 },
@@ -14,6 +17,8 @@ const HABITAT_LOOK = {
   roca: { sand: 0xd6c8a0, sand2: 0xb8a884, rock: 0x8a8274, water: 0x4fb4c8, deep: 0x2a7f9e },
   pelagic: { sand: 0xd8cca8, sand2: 0xbcae8a, rock: 0x7f786c, water: 0x48a8c8, deep: 0x23709a },
 };
+
+const TURBID = new THREE.Color(0x7f9a86);
 
 export function createUnderwater() {
   const scene = new THREE.Scene();
@@ -231,12 +236,12 @@ export function createUnderwater() {
     diver,
 
     /** Construeix la zona. `taken`: mostres ja recollides avui (no es mostren). */
-    enter(layout, { taken = [], hour = 10 } = {}) {
+    enter(layout, { taken = [], hour = 10, storm = 0 } = {}) {
       disposeWorld();
       const zone = layout.zone;
       const look = HABITAT_LOOK[zone.habitat] || HABITAT_LOOK.sorra;
       const group = new THREE.Group();
-      world = { group, layout, clarityU: { value: zone.clarity }, creatures: [], samples: [], rays: null, look };
+      world = { group, layout, clarityU: { value: zone.clarity }, creatures: [], samples: [], rays: null, look, storm };
       group.add(buildSeabed(layout, look));
       group.add(buildRocks(layout, look));
       const meadow = buildMeadow(layout);
@@ -276,9 +281,25 @@ export function createUnderwater() {
         group.add(obj);
         world.creatures.push(obj);
       }
-      // Mostres
+      // Jaciment arqueològic (Fase 4): derelicte i elements per inventariar
+      world.features = [];
+      if (layout.wreck) {
+        const w = createModel('wreck', layout.wreck.type, layout.wreck.len);
+        w.position.set(layout.wreck.x, seabedY(layout, layout.wreck.x, layout.wreck.z) - 0.35, layout.wreck.z);
+        w.rotation.y = layout.wreck.heading;
+        group.add(w);
+      }
+      for (const f of layout.features || []) {
+        const obj = createModel('feature', f.model);
+        obj.position.set(f.x, seabedY(layout, f.x, f.z) + 0.05, f.z);
+        obj.rotation.y = f.x * 1.3;
+        obj.userData.feature = f;
+        group.add(obj);
+        world.features.push(f);
+      }
+      // Mostres i peces soltes
       for (const s of layout.samples) {
-        const obj = createModel('sample', s.type);
+        const obj = createModel(s.artifact ? 'artifact' : 'sample', s.type);
         obj.position.set(s.x, s.y - 0.2, s.z);
         const glow = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 16), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
         glow.rotation.x = -Math.PI / 2;
@@ -291,18 +312,21 @@ export function createUnderwater() {
         world.samples.push(obj);
       }
       scene.add(group);
-      this.setLight(hour);
+      this.setLight(hour, storm);
     },
 
     exit: disposeWorld,
 
     /** Color de l'aigua segons la claredat i l'hora (la tarda la tenyeix de daurat). */
-    setLight(hour) {
+    setLight(hour, storm = world ? world.storm : 0) {
       if (!world) return;
       const { look, layout } = world;
-      const c = layout.zone.clarity;
+      world.storm = storm;
+      // Temporal suau: l'aigua es torna tèrbola (mai fosca del tot)
+      const c = stormClarity(layout.zone.clarity, storm);
+      world.clarityU.value = c;
       const t = Math.max(0, Math.min(1, (hour - 15) / 5));
-      fogColor.set(look.water).lerp(new THREE.Color(0x8fb8a0), t * 0.35);
+      fogColor.set(look.water).lerp(new THREE.Color(0x8fb8a0), t * 0.35).lerp(TURBID, storm * 0.5);
       scene.background.copy(fogColor);
       scene.fog.color.copy(fogColor);
       scene.fog.density = 0.018 + (1 - c) * 0.09;
@@ -315,10 +339,12 @@ export function createUnderwater() {
       if (o) o.visible = false;
     },
 
-    /** Posicions actuals de la fauna (per a l'escàner). */
+    /** Posicions actuals de la fauna i dels elements arqueològics (per a l'escàner). */
     targets() {
       if (!world) return [];
-      return world.creatures.map((o) => ({ id: o.userData.cr.key, species: o.userData.cr.species, x: o.position.x, y: o.position.y, z: o.position.z, obj: o }));
+      const out = world.creatures.map((o) => ({ id: o.userData.cr.key, species: o.userData.cr.species, x: o.position.x, y: o.position.y, z: o.position.z, obj: o }));
+      for (const f of world.features) out.push({ id: `f:${f.id}`, feature: f.id, x: f.x, y: f.y, z: f.z });
+      return out;
     },
 
     update(dt, t, d, { scanning = null } = {}) {

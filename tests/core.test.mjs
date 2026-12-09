@@ -608,3 +608,175 @@ test('cada zona té fauna, mostres i roques dins de l\'àrea, i el fons és sota
     assert.ok(seabedY(L, 0, 0) < -3, z.id);
   }
 });
+
+// ---------- Fase 4: arqueologia, quadern per trios i temporals ----------
+import { SITES, FEATURES, PIECES, getSite } from '../src/data/archaeology.js';
+import { MYSTERIES, CLUES } from '../src/data/logbook.js';
+import { checkTrio, optionsFor, alignment, alignmentPoint } from '../src/core/logbook.js';
+import { weatherAt, stormStart, stormClarity } from '../src/core/weather.js';
+
+function balisReady(coins = 2000) {
+  const r = diveReady(coins);
+  r.game.setDocked(true, 'balis');
+  assert.ok(r.game.buyUpgrade('sonar').ok, 'sonar al Port Balís');
+  r.game.setDocked(false);
+  return r;
+}
+
+test('els jaciments són entre Vilassar i Calella, i l\'amagat de Calella és sobre l\'enfilació', () => {
+  for (const s of SITES) {
+    assert.ok(s.z < -520 && s.z > -1930, s.id);
+    for (const f of s.features) assert.ok(FEATURES[f], f);
+    for (const p of s.pieces) { assert.ok(PIECES[p], p); assert.equal(SPECIES[p].kind, 'artifact', p); }
+  }
+  const b = getSite('berganti-calella');
+  const a = alignment(b.x, b.z);
+  assert.ok(a.aligned, `angle ${a.angle}`);
+  const p = alignmentPoint(200);
+  assert.ok(Math.hypot(p.x - b.x, p.z - b.z) < 3);
+  // Fora de l'enfilació no s'alinea
+  assert.equal(alignment(b.x + 60, b.z).aligned, false);
+  // Des de terra (darrere les torres) tampoc: el far ha de tapar les torres des del mar
+  assert.equal(alignment(-250, -2033).aligned, false);
+});
+
+test('el sonar revela els jaciments a l\'abast però no el bergantí (aquest, per l\'enfilació)', () => {
+  const { game } = balisReady();
+  assert.equal(game.sonarPing(0, 0).found.length, 0);
+  const s = getSite('amfores-vilassar');
+  const r = game.sonarPing(s.x - 80, s.z + 60);
+  assert.ok(r.ok && r.found.some((f) => f.id === s.id));
+  assert.ok(game.state.archaeo.revealed.includes(s.id));
+  const b = getSite('berganti-calella');
+  const r2 = game.sonarPing(b.x - 40, b.z - 40);
+  assert.equal(r2.found.length, 0);
+  assert.equal(r2.hint, b.id);
+  assert.equal(game.startDive(b.id, b.x, b.z).ok, false, 'no es pot bussejar a un jaciment no descobert');
+  assert.ok(game.revealByAlignment(b.id).ok);
+  assert.ok(game.startDive(b.id, b.x, b.z).ok);
+});
+
+test('sense sonar no es detecta res', () => {
+  const { game } = diveReady();
+  assert.equal(game.sonarPing(100, -600).ok, false);
+});
+
+test('escanejar àmfores Pascual 1 i Dressel obre l\'evidència de la ruta del vi', () => {
+  const { game } = balisReady();
+  const c0 = game.state.coins;
+  const r = game.scanFeature('amfora_pascual');
+  assert.ok(r.isNew && r.reward === TUNING.archaeo.featureReward);
+  assert.equal(game.state.coins, c0 + r.reward);
+  assert.ok(!game.state.logbook.clues.includes('e_amfores'));
+  assert.ok(game.scanFeature('amfora_dressel').clues.includes('e_amfores'));
+  assert.equal(game.scanFeature('amfora_dressel').reward, 0, 'el segon cop no paga');
+  assert.ok(game.scanFeature('mortasa_espiga').clues.includes('e_quadernes'));
+});
+
+test('les peces arqueològiques es recullen un sol cop, no es venen i es lliuren al Balís', () => {
+  const { game } = balisReady();
+  const s = getSite('nau-romana');
+  game.sonarPing(s.x, s.z);
+  assert.ok(game.startDive(s.id, s.x, s.z).ok);
+  assert.ok(game.collectPiece('nansa_dressel').ok);
+  assert.equal(game.collectPiece('nansa_dressel').ok, false, 'un sol cop');
+  assert.ok(game.board().ok);
+  assert.ok(game.state.cargo.items.some((i) => i.speciesId === 'nansa_dressel'));
+  // Les immersions següents ja no la mostren
+  assert.ok(game.startDive(s.id, s.x, s.z).taken.includes('piece:nansa_dressel'));
+  game.board();
+  game.setDocked(true, 'arenys');
+  game.state.time.hour = 17;
+  assert.equal(game.sellAll().ok, false, 'no es ven a la llotja');
+  assert.equal(game.deliverPieces().ok, false, 'només al Balís');
+  game.setDocked(true, 'balis');
+  const c0 = game.state.coins;
+  const r = game.deliverPieces();
+  assert.ok(r.ok && r.earned === SPECIES.nansa_dressel.price);
+  assert.equal(game.state.coins, c0 + r.earned);
+  assert.ok(r.clues.includes('c_ruta') && r.clues.includes('n_berganti'));
+  assert.ok(game.state.archaeo.delivered.includes('nansa_dressel'));
+  assert.ok(!game.state.cargo.items.some((i) => i.speciesId === 'nansa_dressel'));
+});
+
+test('el quadern només ofereix les pistes trobades i valida per trios sencers', () => {
+  const { game } = balisReady();
+  assert.ok(!optionsFor('ev', game.state).length, 'cap evidència al principi');
+  assert.equal(game.setPick('alguer', 'ev', 'e_terbola').ok, false, 'pista encara no trobada');
+  assert.equal(game.validateTrio('alguer').ok, false, 'cal omplir els tres camps');
+  // Pistes de l'alguer
+  game.setDocked(true, 'mataro');
+  assert.ok(game.scan('posidonia').clue === 'c_posidonia' || game.state.logbook.clues.includes('c_posidonia'));
+  game.state.cargo.items = [];
+  game.state.diveBag = [{ spotId: 'x', type: 'mostra_aigua' }];
+  game.board();
+  assert.ok(game.deliverSamples().clue === 'e_terbola');
+  // Un trio amb una deducció errònia no es confirma (i no diu quina)
+  assert.ok(game.setPick('alguer', 'loc', 'mataro').ok);
+  assert.ok(game.setPick('alguer', 'ev', 'e_terbola').ok);
+  assert.ok(game.setPick('alguer', 'cause', 'c_marees').ok);
+  const bad = game.validateTrio('alguer');
+  assert.ok(bad.ok && bad.correct === false && bad.reward === undefined);
+  assert.equal(game.state.logbook.solved.length, 0);
+  // Tres encerts alhora: confirmat, recompensa i desat
+  assert.ok(game.setPick('alguer', 'cause', 'c_posidonia').ok);
+  const c0 = game.state.coins;
+  const ok = game.validateTrio('alguer');
+  assert.ok(ok.correct && ok.reward === TUNING.logbook.trioReward && !ok.complete);
+  assert.equal(game.state.coins, c0 + ok.reward);
+  assert.equal(game.validateTrio('alguer').ok, false, 'ja resolt');
+  assert.equal(checkTrio('vi', { loc: 'mataro', ev: 'e_amfores', cause: 'c_ruta' }), false);
+});
+
+test('resoldre els tres trios completa el quadern i es conserva en recarregar', () => {
+  const { game, storage } = balisReady();
+  const st = game.state;
+  st.discovered = PORTS.map((p) => p.id);
+  st.landmarks = ['far', 'torretes'];
+  st.archaeo.revealed = ['amfores-vilassar'];
+  st.logbook.clues = Object.keys(CLUES);
+  for (const m of MYSTERIES) {
+    for (const [f, v] of Object.entries(m.answer)) assert.ok(game.setPick(m.id, f, v).ok, `${m.id}.${f}`);
+  }
+  const r1 = game.validateTrio('alguer');
+  const r2 = game.validateTrio('vi');
+  const r3 = game.validateTrio('nord');
+  assert.ok(r1.correct && r2.correct && r3.correct && r3.complete);
+  const { game: g2 } = makeGame(storage);
+  assert.ok(g2.load());
+  assert.equal(g2.state.logbook.solved.length, 3);
+  assert.ok(g2.state.logbook.complete && g2.state.logbook.complete.day === 1);
+});
+
+test('fites i enfilació obren pistes del misteri del nord', () => {
+  const { game } = makeGame();
+  game.newGame();
+  assert.equal(game.discoverLandmark('torretes').clue, 'c_telegraf');
+  assert.ok(game.noteAlignment().ok);
+  assert.ok(game.state.logbook.clues.includes('e_enfilacio'));
+  assert.ok(optionsFor('loc', game.state).some((o) => o.id === 'calella'));
+});
+
+test('un temporal suau al dia: creix, s\'acaba i redueix la claredat sense arribar a zero', () => {
+  for (let day = 1; day <= 6; day++) {
+    const a = stormStart(day);
+    assert.ok(a >= 12 && a <= 15);
+    assert.equal(weatherAt(day, a - 0.1), 0);
+    assert.equal(weatherAt(day, a + TUNING.weather.durationH + 0.1), 0);
+    assert.ok(weatherAt(day, a + TUNING.weather.durationH / 2) > 0.99);
+  }
+  assert.ok(stormClarity(0.9, 1) > 0.3);
+});
+
+test('les partides de la Fase 3 es converteixen a la Fase 4 sense perdre res', () => {
+  const old = createInitialState();
+  delete old.archaeo;
+  delete old.logbook;
+  delete old.upgrades.sonar;
+  old.coins = 333;
+  const m = migrateState(structuredClone(old));
+  assert.equal(m.coins, 333);
+  assert.deepEqual(m.archaeo.revealed, []);
+  assert.deepEqual(m.logbook.solved, []);
+  assert.equal(m.upgrades.sonar, false);
+});

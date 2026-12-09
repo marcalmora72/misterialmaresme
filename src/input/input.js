@@ -13,6 +13,8 @@ const KEY_ACTIONS = {
   KeyR: 'rotate',
   KeyM: 'chart',
   KeyC: 'encyclopedia',
+  KeyN: 'sonar',
+  KeyQ: 'logbook',
 };
 
 export function createInput({ canvas, joystick: joyEls }) {
@@ -26,7 +28,8 @@ export function createInput({ canvas, joystick: joyEls }) {
 
   // ---------- Teclat ----------
   window.addEventListener('keydown', (e) => {
-    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    // Dins d'un desplegable del Quadern només escoltem Esc (per tornar)
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.code !== 'Escape') return;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'F1'].includes(e.code)) e.preventDefault();
     // Al menú i a les pantalles, Espai i Enter fan clic al botó amb el focus: no ho interceptem
     if (e.code === 'Space' && moveEnabled) e.preventDefault();

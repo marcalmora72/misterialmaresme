@@ -26,9 +26,12 @@
   <div class="hud-nav">
     <div class="nav-chip depth" title="Fondària sota la barca"><span class="lbl">Fons</span> <b data-ref="depth">–</b></div>
     <div class="nav-chip next" data-ref="next"></div>
+    <div class="nav-chip storm" data-ref="storm" hidden>Temporal suau</div>
+    <div class="nav-chip align" data-ref="align" hidden></div>
   </div>
   <div class="hud-tr">
     <button class="round-btn" data-action="chart" aria-label="Carta nàutica (M)"><span class="ico ico-chart"></span><span class="lbl">Carta</span></button>
+    <button class="round-btn" data-action="logbook" aria-label="Quadern de Bitàcora (Q)"><span class="ico ico-logbook"></span><span class="lbl">Quadern</span></button>
     <button class="round-btn" data-action="encyclopedia" aria-label="Enciclopèdia marina (C)"><span class="ico ico-book"></span><span class="lbl">Fauna</span></button>
     <button class="round-btn" data-action="cargo" aria-label="Bodega (B)"><span class="ico ico-barrel"></span><span class="lbl">Bodega</span></button>
     <button class="round-btn" data-action="help" aria-label="Com es juga (H)"><span class="ico ico-help"></span><span class="lbl">Ajuda</span></button>
@@ -38,6 +41,7 @@
   <div class="hud-br">
     <button class="action-btn port-btn" data-action="port" hidden>Amarrar a Port Masnou</button>
     <button class="action-btn dive-btn" data-action="dive" hidden>Bussejar</button>
+    <button class="action-btn sonar-btn" data-action="sonar" hidden>Sonar</button>
     <button class="action-btn fish-btn" data-action="fish">Pescar</button>
   </div>
   <div class="key-hints" data-ref="hints">
@@ -48,6 +52,8 @@
     <span><kbd>B</kbd> bodega</span>
     <span><kbd>M</kbd> carta</span>
     <span><kbd>C</kbd> fauna</span>
+    <span><kbd>Q</kbd> quadern</span>
+    <span><kbd>N</kbd> sonar</span>
     <span><kbd>H</kbd> ajuda</span>
   </div>
 </div>
@@ -177,6 +183,21 @@
   </footer>
 </section>
 
+<!-- Quadern de Bitàcora (Fase 4) -->
+<section id="screen-logbook" class="screen panel-screen" hidden aria-label="Quadern de Bitàcora">
+  <div class="screen-scroll">
+    <div class="wood-panel enc-panel">
+      <h2 class="panel-title">Quadern de Bitàcora</h2>
+      <div class="parchment lb-parchment" data-slot="logbook"></div>
+    </div>
+  </div>
+  <footer class="screen-footer">
+    <span class="save-chip"><span class="tick"></span>Desat automàtic</span>
+    <button class="btn btn-primary lb-validate" data-act="validate" disabled>Validar trio</button>
+    <button class="btn btn-back" data-act="back"><span class="ico ico-back"></span>Tornar</button>
+  </footer>
+</section>
+
 <!-- Ajuda: Com es juga -->
 <section id="screen-help" class="screen panel-screen help" hidden aria-label="Com es juga">
   <div class="screen-scroll">
@@ -193,7 +214,8 @@
             <div class="keys"><span class="ico ico-mouse"></span> arrossega · roda</div><p>Moure la càmera · zoom</p>
             <div class="keys"><kbd>F</kbd></div><p>Pescar i estirar quan pica</p>
             <div class="keys"><kbd>E</kbd></div><p>Amarrar a port (a prop i a poc a poc)</p>
-            <div class="keys"><kbd>B</kbd> · <kbd>M</kbd> · <kbd>C</kbd> · <kbd>H</kbd> · <kbd>Esc</kbd></div><p>Bodega · Carta nàutica · Enciclopèdia · Ajuda · Tornar</p>
+            <div class="keys"><kbd>B</kbd> · <kbd>M</kbd> · <kbd>C</kbd> · <kbd>Q</kbd> · <kbd>H</kbd> · <kbd>Esc</kbd></div><p>Bodega · Carta nàutica · Enciclopèdia · Quadern · Ajuda · Tornar</p>
+            <div class="keys"><kbd>N</kbd></div><p>Sonar (quan el tinguis)</p>
             <div class="keys"><kbd>E</kbd> a la boia de busseig</div><p>Bussejar</p>
             <div class="keys">Sota l'aigua: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · <kbd>Espai</kbd> · <kbd>Shift</kbd></div><p>Nedar · pujar · baixar</p>
             <div class="keys">clic o <kbd>F</kbd> · <kbd>Esc</kbd></div><p>Escanejar o recollir · tornar a la barca</p>
@@ -203,7 +225,8 @@
             <h4>Mòbil</h4>
             <div class="keys"><span class="mini-joy"></span></div><p>Joystick a l'esquerra per navegar</p>
             <div class="keys"><span class="pill">Pescar</span></div><p>Botó gran a la dreta; torna'l a tocar quan pica</p>
-            <div class="keys"><span class="pill">Carta</span> <span class="pill">Fauna</span> <span class="pill">Bodega</span> <span class="pill">Ajuda</span></div><p>A dalt a la dreta</p>
+            <div class="keys"><span class="pill">Carta</span> <span class="pill">Quadern</span> <span class="pill">Fauna</span> <span class="pill">Bodega</span> <span class="pill">Ajuda</span></div><p>A dalt a la dreta</p>
+            <div class="keys"><span class="pill">Sonar</span></div><p>A la dreta, quan tinguis el sonar</p>
             <div class="keys"><span class="pill">Bussejar</span></div><p>Apareix aturat a prop d'una boia de busseig</p>
             <div class="keys"><span class="pill">Pujar</span> <span class="pill">Baixar</span> <span class="pill">Escanejar</span></div><p>Sota l'aigua (mantén premut Pujar o Baixar)</p>
             <div class="keys">un dit · dos dits</div><p>Arrossega per girar la càmera · pessiga per fer zoom</p>
@@ -220,7 +243,10 @@
           <li><b>Aprofita el dia.</b> El rellotge solar avança mentre navegues, de les 8:00 fins a la tarda daurada de les 20:00. A partir de les 14:00 pots descansar a qualsevol port fins l'endemà.</li>
           <li><b>Busseja i escaneja.</b> Compra l'equip de busseig i l'escàner a Premià. Atura't a prop d'una <b>boia de busseig</b> (bandera vermella amb franja blanca) i prem <b>Bussejar</b>. Apunta als animals i escaneja'ls: s'afegeixen a l'<b>Enciclopèdia</b> sense fer-los cap mal. Recull mostres del fons (petxines, egagròpiles, trossos de xarxa perduda…) i la Biòloga de Mataró te les comprarà.</li>
           <li><b>Vigila l'oxigen.</b> Si s'acaba, pujaràs sol a la barca sense perdre res. Aletes i neoprè (Mataró) et deixen nedar més ràpid i baixar dels 5 m; l'ampolla avançada (Arenys) allarga la immersió. A la posidònia, fondeja fora de la praderia: hi guanyes una bonificació.</li>
-          <li class="soon"><b>Resol el Quadern.</b> El Quadern de Bitàcora per trios, l'arqueologia i els temporals arribaran a la propera fase.</li>
+          <li><b>Escolta el fons amb el sonar.</b> Compra'l a la Drassana del Port Balís i fes-lo servir entre Vilassar de Mar i Arenys de Mar: trobaràs àmfores romanes i derelictes, càpsules del temps del passat. Escaneja'ls sense tocar-los i recull només les peces soltes per a l'<b>Arqueòleg</b> del Port Balís.</li>
+          <li><b>Mira el nord.</b> Al tram de Calella, el Far (1859) i Les Torretes (telègraf òptic del segle XIX) amaguen un enigma: quan des del mar el far tapa les torres, ets sobre una enfilació…</li>
+          <li><b>Temporals suaus.</b> Cada dia arriba un temporal breu: més onada, cel gris i aigua tèrbola sota la superfície. No passa res de dolent, però és un bon moment per tornar a port.</li>
+          <li><b>Resol el Quadern de Bitàcora</b> (tecla <kbd>Q</kbd> o botó «Quadern»). Per a cada misteri tria la <b>Ubicació / Port</b>, l'<b>Evidència observada</b> i la <b>Causa / Explicació</b> amb les pistes que hagis trobat. El quadern només confirma un trio quan les tres deduccions són correctes alhora.</li>
         </ol>
         <p class="note">Tot es desa automàticament en aquest navegador després de cada acció.</p>
       </div>

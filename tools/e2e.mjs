@@ -1,4 +1,4 @@
-// Prova de punta a punta al navegador (Chrome sense finestra) de les Fases 1, 2 i 3.
+// Prova de punta a punta al navegador (Chrome sense finestra) de les Fases 1, 2, 3 i 4.
 // Ús: npm run build && npm run e2e   (desa captures a e2e-shots/)
 
 import puppeteer from 'puppeteer-core';
@@ -670,6 +670,283 @@ const inViewport = (r) => r && r.vis && r.x >= 0 && r.y >= 0 && r.x + r.w <= r.v
   await page.waitForFunction(() => window.__maresme.mode === 'play' && !window.__maresme.diveMode.busy, { timeout: 20000 }).catch(() => {});
   check('«Tornar a la barca» funciona (mòbil)', (await page.evaluate(() => window.__maresme.mode)) === 'play');
   check('Sense errors a la consola (mòbil, Fase 3)', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// ======================= FASE 4: arqueologia, enfilació, temporals i Quadern =======================
+{
+  const { page, errors } = await newPage({ width: 1280, height: 800, deviceScaleFactor: 1 });
+  const M = (fn, ...a) => page.evaluate(fn, ...a);
+  const toastsText = () => M(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | '));
+  const waitPlay = () => page.waitForFunction(() => window.__maresme.mode === 'play' && !window.__maresme.diveMode.busy, { timeout: 20000 }).catch(() => {});
+  const dock = async (id) => {
+    await M((id) => { const W = window.__maresme; const h = W.LAYOUT.harbors.find((p) => p.id === id); W.boat.setPose(h.mooring); W.boat.body.speed = 0; W.input.emit('port'); }, id);
+    await sleep(400);
+  };
+  const site = (id) => M((id) => window.__maresme.DIVE_ZONES.find((d) => d.id === id), id);
+  await M(() => {
+    const W = window.__maresme;
+    W.game.newGame();
+    W.game.state.coins = 2000;
+    W.game.setDocked(true, 'premia'); W.game.buyUpgrade('kit');
+    W.game.setDocked(true, 'mataro'); W.game.buyUpgrade('neopre');
+    W.game.setDocked(false);
+    W.expedition.setStormOverride(0);
+  });
+  await page.click('#screen-menu [data-act="play"]');
+  await sleep(400);
+
+  // Sonar a la Drassana del Port Balís (amb la confirmació)
+  await dock('balis');
+  check('El Port Balís té el Centre d\'arqueologia', !!(await M(() => document.querySelector('.monitor.archaeo'))));
+  await page.click('[data-buy="sonar"]');
+  await sleep(150);
+  await page.click('#modal [data-act="yes"]');
+  await sleep(300);
+  let st = await state(page);
+  check('Comprar el sonar al Port Balís', st.upgrades.sonar);
+  await page.click('#screen-port [data-act="back"]');
+  await sleep(300);
+
+  // El sonar revela el camp d'àmfores de Vilassar
+  const vil = await site('amfores-vilassar');
+  await M((x, z) => { window.__maresme.boat.setPose({ x, z, heading: Math.PI }); window.__maresme.boat.body.speed = 0; }, vil.x - 70, vil.z + 60);
+  await sleep(400);
+  check('Botó Sonar visible amb el sonar comprat', (await visibleRect(page, '.sonar-btn'))?.vis);
+  check('Sense sonar, la boia del jaciment no hi és', !(await M(() => window.__maresme.game.state.archaeo.revealed.length)));
+  await page.keyboard.press('KeyN');
+  await sleep(700);
+  await page.screenshot({ path: path.join(shots, '40-sonar.png') });
+  await sleep(1200);
+  st = await state(page);
+  check('El sonar (N) revela el camp d\'àmfores', st.archaeo.revealed.includes('amfores-vilassar'), await toastsText());
+
+  // Immersió al camp d'àmfores: escanejar les Pascual 1 i recollir una peça
+  await M((x, z) => { window.__maresme.boat.setPose({ x, z, heading: Math.PI }); window.__maresme.boat.body.speed = 0; }, vil.x, vil.z);
+  await sleep(300);
+  await page.keyboard.press('KeyE');
+  await sleep(1800);
+  check('Es pot bussejar al jaciment revelat', (await M(() => window.__maresme.mode)) === 'dive' && (await M(() => window.__maresme.diveMode.zone.id)) === 'amfores-vilassar');
+  const aimAt = (fid) => M((fid) => {
+    const D = window.__maresme.diveMode;
+    const f = D.layout.features.find((x) => x.id === fid);
+    // Nedant cap a l'element (l'escàner apunta cap on neda el bussejador)
+    Object.assign(D.diver, { x: f.x, y: f.y + 1.2, z: f.z + 5, vx: 0, vy: 0, vz: -2.2, heading: Math.PI });
+  }, fid);
+  await aimAt('amfora_pascual');
+  await page.keyboard.press('KeyF');
+  await sleep(2400);
+  st = await state(page);
+  check('Escanejar les àmfores Pascual 1 (inventari in situ)', !!st.archaeo.scanned.amfora_pascual, await toastsText());
+  await page.screenshot({ path: path.join(shots, '41-amfores-pascual.png') });
+  await M(() => {
+    const D = window.__maresme.diveMode;
+    const s = D.layout.samples.find((x) => x.artifact);
+    Object.assign(D.diver, { x: s.x, y: s.y + 0.6, z: s.z - 1, vx: 0, vy: 0, vz: 0 });
+  });
+  await sleep(250);
+  await page.mouse.click(640, 420);
+  await sleep(300);
+  st = await state(page);
+  check('Recollir una peça solta (un sol cop)', st.diveBag.some((b) => b.type === 'coll_pascual' || b.type === 'tap_ceramica') && st.archaeo.found.length === 1, JSON.stringify(st.diveBag));
+  await page.keyboard.press('Escape');
+  await waitPlay();
+  st = await state(page);
+  check('La peça passa a la bodega en pujar', st.cargo.items.some((i) => i.kind === 'artifact'));
+
+  // Nau romana de Caldes: derelicte i àmfores Dressel 1 → pista de la ruta del vi
+  const rom = await site('nau-romana');
+  await M((x, z) => { window.__maresme.boat.setPose({ x, z, heading: Math.PI }); window.__maresme.boat.body.speed = 0; }, rom.x + 40, rom.z);
+  await sleep(300);
+  await page.keyboard.press('KeyN');
+  await sleep(500);
+  await M((x, z) => { window.__maresme.boat.setPose({ x, z, heading: Math.PI }); window.__maresme.boat.body.speed = 0; }, rom.x, rom.z);
+  await sleep(400);
+  await page.keyboard.press('KeyE');
+  await sleep(1800);
+  check('Es pot bussejar a la nau romana', (await M(() => window.__maresme.diveMode.zone?.id)) === 'nau-romana', await toastsText());
+  await aimAt('amfora_dressel');
+  await page.keyboard.press('KeyF');
+  await sleep(2400);
+  st = await state(page);
+  check('Àmfores Pascual 1 i Dressel obren una pista del quadern', st.logbook.clues.includes('e_amfores'), await toastsText());
+  await M(() => {
+    const D = window.__maresme.diveMode;
+    const w = D.layout.wreck;
+    Object.assign(D.diver, { x: w.x + 7, y: -3.2, z: w.z + 9, vx: 0, vy: 0, vz: 0 });
+  });
+  await sleep(1200);
+  await page.screenshot({ path: path.join(shots, '42-nau-romana.png') });
+  await page.keyboard.press('Escape');
+  await waitPlay();
+
+  // L'Arqueòleg del Port Balís recull les peces
+  await dock('balis');
+  const c0 = (await state(page)).coins;
+  await page.click('[data-act="deliverPieces"]');
+  await sleep(400);
+  st = await state(page);
+  check("Lliurar les peces a l'Arqueòleg", st.coins > c0 && !st.cargo.items.some((i) => i.kind === 'artifact') && st.logbook.clues.includes('c_ruta'), `${c0} → ${st.coins}`);
+  await page.screenshot({ path: path.join(shots, '43-arqueoleg.png') });
+  await page.click('#screen-port [data-act="back"]');
+  await sleep(300);
+
+  // Temporal suau
+  await M(() => window.__maresme.expedition.setStormOverride(1));
+  await sleep(1200);
+  check('Temporal: avís al HUD', (await visibleRect(page, '[data-ref="storm"]'))?.vis);
+  const g = await M(() => window.__maresme.expedition.storm);
+  check('Temporal: les onades creixen', g > 0.9 && (await M(() => window.__maresme.TUNING.weather.waveGain)) > 0);
+  await page.screenshot({ path: path.join(shots, '44-temporal.png') });
+  await M(() => window.__maresme.expedition.setStormOverride(0));
+  await sleep(500);
+
+  // Enfilació Far – Torretes: el bergantí amagat
+  const ber = await site('berganti-calella');
+  await M((x, z) => { const W = window.__maresme; W.boat.setPose({ x, z, heading: Math.atan2(-46 - x, -1915 - z) }); W.boat.body.speed = 0; }, ber.x, ber.z);
+  await page.waitForFunction(() => window.__maresme.game.state.archaeo.revealed.includes('berganti-calella'), { timeout: 15000 }).catch(() => {});
+  st = await state(page);
+  check("L'enfilació revela el bergantí i obre la pista", st.archaeo.revealed.includes('berganti-calella') && st.logbook.clues.includes('e_enfilacio'), await toastsText());
+  check('Indicador d\'enfilació al HUD', /enfilats/.test(await M(() => document.querySelector('[data-ref="align"]').textContent)));
+  await sleep(600);
+  await page.screenshot({ path: path.join(shots, '45-enfilacio.png') });
+
+  // Quadern de Bitàcora (Q): un trio erroni no es confirma; tres encerts alhora, sí
+  await M(() => {
+    const st = window.__maresme.game.state;
+    st.landmarks = ['far', 'torretes'];
+    st.discovered = window.__maresme.PORTS.map((p) => p.id);
+    st.logbook.clues = [...new Set([...st.logbook.clues, 'e_terbola', 'c_posidonia', 'c_telegraf'])];
+  });
+  await page.keyboard.press('KeyQ');
+  await sleep(400);
+  check('Q obre el Quadern', !(await M(() => document.getElementById('screen-logbook').hidden)));
+  check('Validar trio i Tornar visibles al peu', inViewport(await visibleRect(page, '#screen-logbook [data-act="validate"]')) && inViewport(await visibleRect(page, '#screen-logbook [data-act="back"]')));
+  await page.select('select[data-m="alguer"][data-f="loc"]', 'mataro');
+  await page.select('select[data-m="alguer"][data-f="ev"]', 'e_terbola');
+  await page.select('select[data-m="alguer"][data-f="cause"]', 'c_marees');
+  await sleep(200);
+  await page.click('#screen-logbook [data-act="validate"]');
+  await sleep(300);
+  st = await state(page);
+  check('Un trio amb una deducció errònia no es confirma', st.logbook.solved.length === 0 && st.logbook.attempts === 1, await toastsText());
+  await page.select('select[data-m="alguer"][data-f="cause"]', 'c_posidonia');
+  await sleep(200);
+  await page.click('#screen-logbook [data-act="validate"]');
+  await sleep(300);
+  st = await state(page);
+  check('Tres deduccions correctes alhora confirmen el trio', st.logbook.solved.includes('alguer'));
+  for (const [m, picks] of [['vi', { loc: 'vilassar_arenys', ev: 'e_amfores', cause: 'c_ruta' }], ['nord', { loc: 'calella', ev: 'e_enfilacio', cause: 'c_telegraf' }]]) {
+    await page.click(`[data-pick-m="${m}"]`);
+    await sleep(150);
+    for (const [f, v] of Object.entries(picks)) await page.select(`select[data-m="${m}"][data-f="${f}"]`, v);
+    await sleep(150);
+    await page.click('#screen-logbook [data-act="validate"]');
+    await sleep(350);
+  }
+  st = await state(page);
+  check('Quadern complet amb els tres trios', st.logbook.solved.length === 3 && !!st.logbook.complete, JSON.stringify(st.logbook.solved));
+  check('Missatge final al Quadern', !!(await M(() => document.querySelector('.lb-final'))));
+  await page.screenshot({ path: path.join(shots, '46-quadern-complet.png'), fullPage: false });
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  check('Esc tanca el Quadern', await M(() => document.getElementById('screen-logbook').hidden));
+
+  // Diàlegs finals de reconeixement als ports
+  await dock('masnou');
+  check('Diàleg final de reconeixement al port', !!(await M(() => document.querySelector('.host-line.final'))), await M(() => document.querySelector('.host-line')?.textContent));
+  await page.screenshot({ path: path.join(shots, '47-reconeixement.png') });
+  await page.click('#screen-port [data-act="back"]');
+  await sleep(300);
+
+  // Enciclopèdia: secció d'arqueologia
+  await page.keyboard.press('KeyC');
+  await sleep(300);
+  check("L'enciclopèdia mostra l'inventari arqueològic", (await M(() => document.querySelectorAll('.enc-card.arq:not(.unknown)').length)) >= 2);
+  await page.keyboard.press('Escape');
+  await sleep(200);
+  // Carta: jaciments i enfilació
+  await page.keyboard.press('KeyM');
+  await sleep(300);
+  check('La carta mostra els jaciments descoberts', (await M(() => document.querySelectorAll('.ch-site').length)) >= 3);
+  await page.keyboard.press('Escape');
+  await sleep(200);
+
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__maresme);
+  st = await state(page);
+  check('Recarregar conserva quadern, jaciments i inventari', st.logbook.complete && st.archaeo.revealed.length >= 3 && !!st.archaeo.scanned.amfora_dressel);
+  check('Sense errors a la consola (Fase 4)', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// Fase 4 en mòbil: Quadern tàctil, sonar i sortides de tots els menús
+{
+  const { page, errors } = await newPage({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.evaluate(() => {
+    const W = window.__maresme;
+    W.game.newGame();
+    W.game.state.coins = 900;
+    W.game.setDocked(true, 'balis'); W.game.buyUpgrade('sonar'); W.game.setDocked(false);
+    W.game.state.discovered = W.PORTS.map((p) => p.id);
+    W.game.state.landmarks = ['far'];
+    W.game.state.logbook.clues = ['e_terbola', 'c_posidonia'];
+  });
+  await page.evaluate(() => document.querySelector('#screen-menu [data-act="play"]').click());
+  await sleep(400);
+  await page.evaluate(() => { const W = window.__maresme; W.boat.setPose({ x: 60, z: -600, heading: Math.PI }); });
+  await sleep(500);
+  const hudBtns = await page.evaluate(() => [...document.querySelectorAll('#hud .round-btn, #hud .action-btn')]
+    .filter((e) => e.offsetParent !== null)
+    .map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent.trim().slice(0, 12), w: r.width, h: r.height, ok: r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; }));
+  check('Botons del HUD (Quadern, Sonar…) ≥ 48 px i dins la pantalla (mòbil)', hudBtns.length >= 6 && hudBtns.every((b) => b.w >= 48 && b.h >= 48 && b.ok), JSON.stringify(hudBtns));
+  await page.screenshot({ path: path.join(shots, '48-hud-mobil-fase4.png') });
+  await page.tap('.sonar-btn');
+  await sleep(1500);
+  check('El botó Sonar funciona amb el dit', (await state(page)).archaeo.revealed.includes('amfores-vilassar'));
+  await page.tap('[data-action="logbook"]');
+  await sleep(500);
+  const lb = await page.evaluate(() => ({
+    open: !document.getElementById('screen-logbook').hidden,
+    selects: [...document.querySelectorAll('#screen-logbook select')].map((e) => e.getBoundingClientRect().height),
+  }));
+  check('El Quadern s\'obre amb el dit (mòbil)', lb.open);
+  check('Desplegables del Quadern ≥ 48 px (mòbil)', lb.selects.length >= 9 && lb.selects.every((h) => h >= 48), JSON.stringify(lb.selects));
+  const vb = await visibleRect(page, '#screen-logbook [data-act="validate"]');
+  const bb = await visibleRect(page, '#screen-logbook [data-act="back"]');
+  check('Validar trio i Tornar ≥ 48 px i visibles (mòbil)', inViewport(vb) && inViewport(bb) && vb.h >= 48 && bb.h >= 48 && bb.w >= 48, JSON.stringify([vb, bb]));
+  await page.select('select[data-m="alguer"][data-f="loc"]', 'mataro');
+  await page.select('select[data-m="alguer"][data-f="ev"]', 'e_terbola');
+  await page.select('select[data-m="alguer"][data-f="cause"]', 'c_posidonia');
+  await sleep(200);
+  await page.screenshot({ path: path.join(shots, '49-quadern-mobil.png') });
+  await page.tap('#screen-logbook [data-act="validate"]');
+  await sleep(400);
+  check('Validar trio amb el dit (mòbil)', (await state(page)).logbook.solved.includes('alguer'));
+  await page.tap('#screen-logbook [data-act="back"]');
+  await sleep(300);
+  check('Tornar del Quadern (mòbil)', await page.evaluate(() => document.getElementById('screen-logbook').hidden));
+  // Sortida garantida de tots els menús: Drassana (port), Bodega, Quadern, Enciclopèdia, Carta i Ajuda
+  const exits = [];
+  for (const act of ['cargo', 'logbook', 'encyclopedia', 'chart', 'help']) {
+    await page.evaluate((a) => window.__maresme.input.emit(a), act);
+    await sleep(300);
+    const top = await page.evaluate(() => window.__maresme.screens.top);
+    const back = await visibleRect(page, `#screen-${top} [data-act="back"]`);
+    await page.tap(`#screen-${top} [data-act="back"]`);
+    await sleep(300);
+    exits.push({ act, top, ok: inViewport(back) && back.h >= 48 && (await page.evaluate(() => window.__maresme.screens.top)) === null });
+  }
+  await page.evaluate(() => { const W = window.__maresme; const h = W.LAYOUT.harbors.find((p) => p.id === 'premia'); W.boat.setPose(h.mooring); W.boat.body.speed = 0; W.input.emit('port'); });
+  await sleep(400);
+  await page.evaluate(() => document.querySelector('#screen-port .tab[data-tab="drassana"]')?.click());
+  await sleep(200);
+  const pb = await visibleRect(page, '#screen-port [data-act="back"]');
+  await page.tap('#screen-port [data-act="back"]');
+  await sleep(300);
+  exits.push({ act: 'port', ok: inViewport(pb) && (await page.evaluate(() => window.__maresme.screens.top)) === null });
+  check('Tots els menús tenen sortida amb «Tornar» (mòbil)', exits.every((e) => e.ok), JSON.stringify(exits));
+  check('Sense errors a la consola (mòbil, Fase 4)', errors.length === 0, errors.join(' | '));
   await page.close();
 }
 

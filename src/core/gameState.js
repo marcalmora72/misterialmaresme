@@ -4,16 +4,23 @@
 // Fase 2: rellotge, ports descoberts, fites, millores de l'embarcació i mercats per port.
 // Fase 3: equip de busseig, enciclopèdia (espècies escanejades), mostres recollides a la bossa
 // (passen a la bodega en pujar a la barca) i bonificació per fondejar fora de la posidònia.
+// Fase 4: jaciments revelats (sonar o enfilació), inventari arqueològic, peces per a l'Arqueòleg,
+// pistes i trios del Quadern de Bitàcora i final del joc.
 // Les partides desades a fases anteriors es converteixen soles (migrateState).
 
 import { TUNING } from '../config.js';
-import { getSpecies, isSample } from '../data/species.js';
-import { getMarine, getDiveZone } from '../data/marineLife.js';
+import { getSpecies, isSample, isArtifact, isFish } from '../data/species.js';
+import { getMarine, getDiveZone, DIVE_ZONES } from '../data/marineLife.js';
+
+const DIVE_ZONES_HIDDEN = () => DIVE_ZONES.filter((z) => z.hidden);
 import { cargoFits } from './diving.js';
 import { getPort, LANDMARKS } from '../data/ports.js';
 import { LAYOUT, getHarbor, inPosidonia } from './worldLayout.js';
 import { createGrid, placeItem, moveItem, removeItem, findFit, resizeGrid, isValidGrid } from './cargoGrid.js';
 import { lotPrice, marketStatus } from './market.js';
+import { FEATURES, PIECES, HULL_FEATURES, getSite } from '../data/archaeology.js';
+import { CLUES, MYSTERIES, getMystery } from '../data/logbook.js';
+import { checkTrio, optionsFor } from './logbook.js';
 
 export function createInitialState() {
   const lvl = TUNING.cargo.levels[0];
@@ -32,13 +39,23 @@ export function createInitialState() {
     time: { day: 1, hour: TUNING.day.startHour },
     discovered: ['masnou'],
     landmarks: [],
-    upgrades: { motor: false, kit: false, aletes: false, neopre: false, ampolla: false },
+    upgrades: { motor: false, kit: false, aletes: false, neopre: false, ampolla: false, sonar: false },
     market: { day: 1, sold: {} },
     encyclopedia: {},         // id → { n, day }: espècies escanejades
     diveBag: [],              // mostres recollides durant la immersió en curs
     diveTaken: { day: 1, ids: [] }, // mostres ja recollides avui (es reposen cada dia)
     anchorBonus: { day: 1, zones: [] },
+    // Fase 4
+    archaeo: { revealed: [], scanned: {}, found: [], delivered: [] },
+    logbook: { clues: [], picks: {}, solved: [], attempts: 0, complete: false },
   };
+}
+
+/** Obre una pista del quadern (sense desar: es fa servir dins d'una acció). Retorna true si és nova. */
+function unlock(d, id) {
+  if (!CLUES[id] || d.logbook.clues.includes(id)) return false;
+  d.logbook.clues.push(id);
+  return true;
 }
 
 /** Completa una partida antiga (Fase 1) amb els camps nous, sense perdre res. */
@@ -57,6 +74,21 @@ export function migrateState(s) {
   s.diveBag = Array.isArray(s.diveBag) ? s.diveBag : [];
   s.diveTaken = s.diveTaken && Array.isArray(s.diveTaken.ids) ? s.diveTaken : { day: s.time.day, ids: [] };
   s.anchorBonus = s.anchorBonus && Array.isArray(s.anchorBonus.zones) ? s.anchorBonus : { day: s.time.day, zones: [] };
+  const a = s.archaeo && typeof s.archaeo === 'object' ? s.archaeo : {};
+  s.archaeo = {
+    revealed: Array.isArray(a.revealed) ? a.revealed : [],
+    scanned: a.scanned && typeof a.scanned === 'object' ? a.scanned : {},
+    found: Array.isArray(a.found) ? a.found : [],
+    delivered: Array.isArray(a.delivered) ? a.delivered : [],
+  };
+  const lb = s.logbook && typeof s.logbook === 'object' ? s.logbook : {};
+  s.logbook = {
+    clues: Array.isArray(lb.clues) ? lb.clues : [],
+    picks: lb.picks && typeof lb.picks === 'object' ? lb.picks : {},
+    solved: Array.isArray(lb.solved) ? lb.solved : [],
+    attempts: Number.isFinite(lb.attempts) ? lb.attempts : 0,
+    complete: lb.complete || false,
+  };
   if (s.docked && !s.dockedAt) s.dockedAt = 'masnou';
   if (!s.docked) s.dockedAt = null;
   return s;
@@ -73,7 +105,10 @@ export function isValidState(s) {
   if (!s.boat || !Number.isFinite(s.boat.x) || !Number.isFinite(s.boat.z)) return false;
   if (s.time && (!Number.isFinite(s.time.hour) || !Number.isInteger(s.time.day))) return false;
   if (s.docked && s.dockedAt && !getPort(s.dockedAt)) return false;
-  if (s.diveBag && !s.diveBag.every((b) => b && isSample(b.type))) return false;
+  if (s.diveBag && !s.diveBag.every((b) => b && (isSample(b.type) || isArtifact(b.type)))) return false;
+  if (s.archaeo && !Object.keys(s.archaeo.scanned).every((id) => FEATURES[id])) return false;
+  if (s.logbook && !s.logbook.clues.every((id) => CLUES[id])) return false;
+  if (s.logbook && !s.logbook.solved.every((id) => getMystery(id))) return false;
   if (s.encyclopedia && !Object.keys(s.encyclopedia).every((id) => getMarine(id))) return false;
   return true;
 }
@@ -129,6 +164,7 @@ export function createGame(saveSystem) {
       const item = d.cargo.items.find((i) => i.id === id);
       if (!item) throw new Error('Peça inexistent');
       if (isSample(item.speciesId)) throw new Error('Les mostres de busseig les compra la Biòloga de Mataró');
+      if (isArtifact(item.speciesId)) throw new Error("Les peces arqueològiques no es venen: es lliuren a l'Arqueòleg del Port Balís");
       const n = d.market.sold[item.speciesId] || 0;
       const price = lotPrice(item.speciesId, port, n, rand);
       d.market.sold[item.speciesId] = n + 1;
@@ -228,7 +264,7 @@ export function createGame(saveSystem) {
     /** Preu orientatiu ara per una peça al port on som (sense la variació de la puja). */
     quote(speciesId) {
       const port = state.dockedAt && getPort(state.dockedAt);
-      if (!port || !port.market || isSample(speciesId)) return 0;
+      if (!port || !port.market || !isFish(speciesId)) return 0;
       const sold = state.market.day === state.time.day ? state.market.sold[speciesId] || 0 : 0;
       return lotPrice(speciesId, port, sold, () => 0.5);
     },
@@ -239,8 +275,8 @@ export function createGame(saveSystem) {
 
     sellAll(rand = Math.random) {
       return commit('sellAll', (d) => {
-        const fish = d.cargo.items.filter((i) => !isSample(i.speciesId));
-        if (!fish.length) throw new Error(d.cargo.items.length ? 'No tens peix per vendre (les mostres van a la Biòloga de Mataró)' : 'La bodega és buida');
+        const fish = d.cargo.items.filter((i) => isFish(i.speciesId));
+        if (!fish.length) throw new Error(d.cargo.items.length ? "No tens peix per vendre (les mostres van a Mataró i les peces antigues al Port Balís)" : 'La bodega és buida');
         return sellPieces(d, fish.map((i) => i.id), rand);
       });
     },
@@ -285,6 +321,7 @@ export function createGame(saveSystem) {
       return commit('diveStart', (d) => {
         const zone = getDiveZone(zoneId);
         if (!zone) throw new Error("Zona d'immersió desconeguda");
+        if (zone.hidden && !d.archaeo.revealed.includes(zone.id)) throw new Error('Aquí no hi ha cap boia de busseig');
         if (!d.upgrades.kit) throw new Error("Necessites l'equip de busseig (Drassana de Marina Port Premià)");
         if (d.docked) throw new Error('No es busseja amb la barca amarrada');
         if (d.pending.length) throw new Error('Primer col·loca la captura a la bodega');
@@ -304,7 +341,8 @@ export function createGame(saveSystem) {
             d.anchorBonus.zones.push(zone.id);
           }
         }
-        return { zone, bonus, onMeadow, taken: [...d.diveTaken.ids] };
+        const taken = [...d.diveTaken.ids, ...d.archaeo.found.map((p) => `piece:${p}`)];
+        return { zone, bonus, onMeadow, taken };
       });
     },
 
@@ -318,7 +356,8 @@ export function createGame(saveSystem) {
         d.encyclopedia[marineId] = { n: 1, day: d.time.day };
         const reward = TUNING.diving.newSpeciesReward;
         d.coins += reward;
-        return { isNew: true, reward };
+        const clue = marineId === 'posidonia' && unlock(d, 'c_posidonia') ? 'c_posidonia' : null;
+        return { isNew: true, reward, clue };
       });
     },
 
@@ -333,7 +372,8 @@ export function createGame(saveSystem) {
         d.diveBag.push({ spotId, type });
         d.diveTaken.ids.push(spotId);
         d.stats.samples += 1;
-        return { count: d.diveBag.length };
+        const clue = type === 'xarxa' && unlock(d, 'e_xarxa') ? 'e_xarxa' : null;
+        return { count: d.diveBag.length, clue };
       });
     },
 
@@ -345,7 +385,7 @@ export function createGame(saveSystem) {
           const sp = getSpecies(b.type);
           const fit = findFit(d.cargo, sp.shape, 0);
           if (!fit) throw new Error('La bodega és plena');
-          const item = { id: newId(d, 'p'), kind: 'sample', speciesId: sp.id, shape: sp.shape, x: fit.x, y: fit.y, rot: fit.rot };
+          const item = { id: newId(d, 'p'), kind: sp.kind, speciesId: sp.id, shape: sp.shape, x: fit.x, y: fit.y, rot: fit.rot };
           d.cargo = placeItem(d.cargo, item);
           added.push(sp.id);
         }
@@ -368,7 +408,140 @@ export function createGame(saveSystem) {
         }
         d.coins += earned;
         d.stats.earned += earned;
-        return { earned, count: items.length };
+        const clue = unlock(d, 'e_terbola') ? 'e_terbola' : null;
+        return { earned, count: items.length, clue };
+      });
+    },
+
+    // ---------- Arqueologia, Quadern i temporals (Fase 4) ----------
+
+    /** Senyal del sonar des de (x, z): revela els jaciments a l'abast. */
+    sonarPing(x, z) {
+      return commit('sonar', (d) => {
+        if (!d.upgrades.sonar) throw new Error('Necessites el sonar (Drassana del Port Balís)');
+        if (d.docked) throw new Error('El sonar només funciona navegant');
+        const R = TUNING.sonar.range;
+        const found = [];
+        let hint = null;
+        for (const zn of DIVE_ZONES_HIDDEN()) {
+          const dist = Math.hypot(zn.x - x, zn.z - z);
+          if (dist > R || d.archaeo.revealed.includes(zn.id)) continue;
+          if (zn.reveal === 'sonar') {
+            d.archaeo.revealed.push(zn.id);
+            found.push({ id: zn.id, name: zn.name, dist: Math.round(dist), dx: zn.x - x, dz: zn.z - z });
+          } else hint = zn.id;
+        }
+        if (found.length) unlock(d, 'n_sonar');
+        return { found, hint };
+      });
+    },
+
+    /** Revela un jaciment per l'enfilació del Far amb Les Torretes. */
+    revealByAlignment(siteId) {
+      return commit('reveal', (d) => {
+        const site = getSite(siteId);
+        if (!site || site.reveal !== 'alignment') throw new Error('Jaciment desconegut');
+        if (!d.archaeo.revealed.includes(siteId)) d.archaeo.revealed.push(siteId);
+      });
+    },
+
+    /** Has vist el Far tapant Les Torretes des del mar: s'obre l'evidència al quadern. */
+    noteAlignment() {
+      if (state.logbook.clues.includes('e_enfilacio')) return { ok: true, already: true };
+      return commit('align', (d) => { unlock(d, 'e_enfilacio'); });
+    },
+
+    /** Has vist l'aigua tèrbola de Mataró durant un temporal. */
+    noteStormAtMataro() {
+      if (state.logbook.clues.includes('e_terbola')) return { ok: true, already: true };
+      return commit('storm', (d) => { unlock(d, 'e_terbola'); });
+    },
+
+    /** Escaneig in situ d'un element d'un derelicte o d'un camp d'àmfores. */
+    scanFeature(featureId) {
+      return commit('scanFeature', (d) => {
+        if (!FEATURES[featureId]) throw new Error('Element desconegut');
+        d.stats.scans += 1;
+        const entry = d.archaeo.scanned[featureId];
+        if (entry) { entry.n += 1; return { isNew: false, reward: 0, clues: [] }; }
+        d.archaeo.scanned[featureId] = { n: 1, day: d.time.day };
+        const reward = TUNING.archaeo.featureReward;
+        d.coins += reward;
+        const clues = [];
+        const sc = d.archaeo.scanned;
+        if (sc.amfora_pascual && sc.amfora_dressel && unlock(d, 'e_amfores')) clues.push('e_amfores');
+        if (HULL_FEATURES.includes(featureId)) {
+          if (unlock(d, 'e_quadernes')) clues.push('e_quadernes');
+          if (unlock(d, 'c_naufragi')) clues.push('c_naufragi');
+        }
+        return { isNew: true, reward, clues };
+      });
+    },
+
+    /** Recollir una peça solta (un sol cop a tota la partida). Va a la bossa i, en pujar, a la bodega. */
+    collectPiece(pieceId) {
+      return commit('collectPiece', (d) => {
+        if (!PIECES[pieceId] || !isArtifact(pieceId)) throw new Error('Això no es pot recollir');
+        if (d.archaeo.found.includes(pieceId)) throw new Error('Aquesta peça ja la tens');
+        const types = [...d.diveBag.map((b) => b.type), pieceId];
+        if (!cargoFits(d.cargo, types)) throw new Error('La bodega és plena: fes lloc abans de recollir-la');
+        d.diveBag.push({ spotId: `piece:${pieceId}`, type: pieceId });
+        d.archaeo.found.push(pieceId);
+        return { count: d.diveBag.length };
+      });
+    },
+
+    /** Lliurar les peces arqueològiques a l'Arqueòleg del Port Balís (per a l'exposició). */
+    deliverPieces() {
+      return commit('deliverPieces', (d) => {
+        const port = requireDocked(d, 'Lliurar peces');
+        if (port.id !== 'balis') throw new Error("Les peces les recull l'Arqueòleg del Port Balís");
+        const items = d.cargo.items.filter((i) => isArtifact(i.speciesId));
+        if (!items.length) throw new Error('No portes cap peça arqueològica a la bodega');
+        let earned = 0;
+        let roman = false;
+        for (const it of items) {
+          earned += getSpecies(it.speciesId).price;
+          if (PIECES[it.speciesId].roman) roman = true;
+          if (!d.archaeo.delivered.includes(it.speciesId)) d.archaeo.delivered.push(it.speciesId);
+          d.cargo = removeItem(d.cargo, it.id);
+        }
+        d.coins += earned;
+        d.stats.earned += earned;
+        const clues = [];
+        if (roman && unlock(d, 'c_ruta')) clues.push('c_ruta');
+        if (unlock(d, 'n_berganti')) clues.push('n_berganti');
+        return { earned, count: items.length, clues };
+      });
+    },
+
+    /** Tria d'una opció en un camp del quadern (es desa: el jugador no perd el que ha escrit). */
+    setPick(mysteryId, field, value) {
+      return commit('pick', (d) => {
+        if (!getMystery(mysteryId)) throw new Error('Misteri desconegut');
+        if (!['loc', 'ev', 'cause'].includes(field)) throw new Error('Camp desconegut');
+        if (d.logbook.solved.includes(mysteryId)) throw new Error('Aquest misteri ja està resolt');
+        if (value && !optionsFor(field, d).some((o) => o.id === value)) throw new Error('Encara no coneixes aquesta pista');
+        d.logbook.picks[mysteryId] = { ...(d.logbook.picks[mysteryId] || {}), [field]: value || null };
+      });
+    },
+
+    /** Validar un trio: només es confirma si les tres deduccions són correctes alhora. */
+    validateTrio(mysteryId) {
+      return commit('trio', (d) => {
+        const m = getMystery(mysteryId);
+        if (!m) throw new Error('Misteri desconegut');
+        if (d.logbook.solved.includes(mysteryId)) throw new Error('Aquest misteri ja està resolt');
+        const p = d.logbook.picks[mysteryId] || {};
+        if (!p.loc || !p.ev || !p.cause) throw new Error('Omple els tres camps abans de validar el trio');
+        d.logbook.attempts += 1;
+        if (!checkTrio(mysteryId, p)) return { correct: false };
+        d.logbook.solved.push(mysteryId);
+        const reward = TUNING.logbook.trioReward;
+        d.coins += reward;
+        const complete = MYSTERIES.every((x) => d.logbook.solved.includes(x.id));
+        if (complete && !d.logbook.complete) d.logbook.complete = { day: d.time.day };
+        return { correct: true, reward, complete };
       });
     },
 
@@ -401,6 +574,9 @@ export function createGame(saveSystem) {
       return commit('landmark', (d) => {
         if (!LANDMARKS.some((l) => l.id === id)) throw new Error('Fita desconeguda');
         d.landmarks.push(id);
+        const clue = id === 'far' ? 'e_raig' : id === 'torretes' ? 'c_telegraf' : null;
+        if (clue) unlock(d, clue);
+        return { clue };
       });
     },
 

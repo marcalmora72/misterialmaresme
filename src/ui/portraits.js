@@ -6,6 +6,7 @@ const LOOKS = {
   mestra: { skin: '#e8b48c', hair: '#8a4a24', shirt: '#c9773b', apron: '#7a5a3a', hat: 'mocador', hatColor: '#e2453a', extra: 'llapis' },
   biologa: { skin: '#d9a07a', hair: '#2a1a12', shirt: '#ffffff', hat: null, extra: 'ulleres', badge: '#3f9a6e' },
   regates: { skin: '#f3cfae', hair: '#d9a441', shirt: '#e8f2f6', hat: 'visera', hatColor: '#ffffff', extra: 'xiulet' },
+  arqueoleg: { skin: '#c98e6a', hair: '#9a9a96', shirt: '#b8a272', hat: null, extra: 'mascara', badge: '#e2a03a' },
   subhastadora: { skin: '#e9b995', hair: '#6b3a2a', shirt: '#2f8f8a', hat: null, extra: 'auriculars' },
 };
 
@@ -31,5 +32,6 @@ export function portraitSVG(look) {
   if (L.extra === 'llapis') s += `<rect x="66" y="30" width="3" height="16" rx="1" transform="rotate(30 66 30)" fill="#f2c94c"/>`;
   if (L.extra === 'xiulet') s += `<path d="M40,68 Q50,80 60,68" stroke="#e2453a" stroke-width="2" fill="none"/><rect x="47" y="76" width="7" height="5" rx="2" fill="#c0c6cc"/>`;
   if (L.extra === 'auriculars') s += `<path d="M28,44 Q28,18 50,18 Q72,18 72,44" stroke="#2a3a44" stroke-width="4" fill="none"/><rect x="24" y="40" width="8" height="12" rx="3" fill="#2a3a44"/><rect x="68" y="40" width="8" height="12" rx="3" fill="#2a3a44"/>`;
+  if (L.extra === 'mascara') s += `<path d="M30,30 Q50,24 70,30" stroke="#2a3a44" stroke-width="3" fill="none"/><rect x="36" y="24" width="28" height="11" rx="5" fill="#8fd3e0" stroke="#2a3a44" stroke-width="3"/><path d="M40,60 Q50,66 60,60" stroke="${L.hair}" stroke-width="3" fill="none"/>`;
   return `${s}</svg>`;
 }

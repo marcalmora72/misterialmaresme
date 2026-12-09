@@ -4,6 +4,8 @@
 // `behaviour`: com es mou sota l'aigua (school, hover, vertical, bottom, crevice, cruise).
 // `depth`: franja de fondària (m) on se'l troba a la immersió.
 
+import { SITES } from './archaeology.js';
+
 export const HABITATS = {
   posidonia: { id: 'posidonia', name: 'Praderies de posidònia', short: 'Posidònia' },
   sorra: { id: 'sorra', name: 'Fons de sorra', short: 'Sorra' },
@@ -124,12 +126,22 @@ export const DIVE_ZONES = [
   },
 ];
 
+// Jaciments arqueològics (Fase 4): zones d'immersió amagades fins que el sonar o l'enfilació
+// del Far amb Les Torretes les revelen (game.state.archaeo.revealed).
+for (const site of SITES) DIVE_ZONES.push({ ...site, kind: 'archaeo', hidden: true, samples: [] });
+
+/** Zones visibles des del principi (les boies de la Fase 3). */
+export const OPEN_ZONES = DIVE_ZONES.filter((z) => !z.hidden);
+
 export function getDiveZone(id) {
   return DIVE_ZONES.find((z) => z.id === id) || null;
 }
 
-/** Zona d'immersió a prop d'un punt (o null). */
-export function diveZoneAt(x, z) {
-  for (const d of DIVE_ZONES) if (Math.hypot(x - d.x, z - d.z) < d.radius) return d;
+/** Zona d'immersió a prop d'un punt (o null). `revealed`: jaciments ja descoberts. */
+export function diveZoneAt(x, z, revealed = []) {
+  for (const d of DIVE_ZONES) {
+    if (d.hidden && !revealed.includes(d.id)) continue;
+    if (Math.hypot(x - d.x, z - d.z) < d.radius) return d;
+  }
   return null;
 }

@@ -21,6 +21,26 @@ export function sampleSVG(sp, wCells, hCells) {
   } else if (sp.icon === 'bottle') {
     g = `<path d="M40 ${H * 0.12} h20 v${H * 0.12} q18 10 18 30 v${H * 0.5} q0 8 -8 8 h-40 q-8 0 -8 -8 v-${H * 0.5} q0 -20 18 -30 z" fill="${c.belly}" ${st}/>
       <rect x="28" y="${H * 0.55}" width="44" height="${H * 0.3}" fill="${c.body}"/><rect x="38" y="${H * 0.06}" width="24" height="14" rx="4" fill="${c.accent}" ${st}/>`;
+  } else if (sp.icon === 'neck') {
+    // Coll d'àmfora: vora recta, coll alt i l'arrencada de les nanses
+    g = `<path d="M38 ${H * 0.08} h24 v10 h-3 v${H * 0.5} q16 6 20 ${H * 0.22} h-58 q4 -${H * 0.16} 20 -${H * 0.22} v-${H * 0.5} h-3 z" fill="${c.body}" ${st}/>
+      <path d="M41 ${H * 0.25} q-16 4 -14 ${H * 0.3}M59 ${H * 0.25} q16 4 14 ${H * 0.3}" stroke="${c.accent}" stroke-width="7" fill="none" stroke-linecap="round"/>`;
+  } else if (sp.icon === 'disc') {
+    g = `<circle cx="50" cy="50" r="30" fill="${c.body}" ${st}/><circle cx="50" cy="50" r="18" fill="none" stroke="${c.accent}" stroke-width="4"/><circle cx="50" cy="50" r="5" fill="${c.accent}"/>`;
+  } else if (sp.icon === 'handle') {
+    g = `<path d="M36 ${H * 0.12} q30 0 28 ${H * 0.2} v${H * 0.56} q0 10 -10 10" stroke="${c.body}" stroke-width="18" fill="none" stroke-linecap="round"/>
+      <path d="M36 ${H * 0.12} q30 0 28 ${H * 0.2} v${H * 0.56} q0 10 -10 10" stroke="${c.accent}" stroke-width="3" fill="none" stroke-dasharray="6 10"/>`;
+  } else if (sp.icon === 'lamp') {
+    g = `<ellipse cx="46" cy="56" rx="30" ry="20" fill="${c.body}" ${st}/><path d="M70 50 l20 4 l-20 10z" fill="${c.body}" ${st}/>
+      <circle cx="46" cy="52" r="7" fill="${c.accent}"/><path d="M88 48 q4 -14 -2 -20 q-6 8 2 20" fill="#ffcf5a"/>`;
+  } else if (sp.icon === 'plate') {
+    g = `<ellipse cx="${W / 2}" cy="52" rx="${W / 2 - 14}" ry="32" fill="${c.belly}" ${st}/><ellipse cx="${W / 2}" cy="52" rx="${W / 2 - 44}" ry="16" fill="none" stroke="${c.accent}" stroke-width="5"/>
+      <path d="M${W / 2 - 30} 30 q30 -10 60 0" stroke="${c.accent}" stroke-width="4" fill="none"/>`;
+  } else if (sp.icon === 'lead') {
+    g = `<path d="M38 22 h24 l8 56 h-40z" fill="${c.body}" ${st}/><circle cx="50" cy="16" r="7" fill="none" stroke="${c.accent}" stroke-width="5"/><ellipse cx="50" cy="78" rx="20" ry="5" fill="${c.accent}"/>`;
+  } else if (sp.icon === 'pipe') {
+    g = `<path d="M14 40 L66 52" stroke="${c.body}" stroke-width="10" stroke-linecap="round"/><path d="M62 40 h24 v26 q0 12 -12 12 q-12 0 -12 -12z" fill="${c.body}" ${st}/>
+      <ellipse cx="74" cy="40" rx="12" ry="4" fill="${c.accent}"/>`;
   } else {
     let mesh = '';
     for (let i = 1; i < 6; i++) mesh += `<path d="M${(W / 6) * i} 18 L${(W / 6) * i - 20} ${H - 18}" stroke="${c.accent}" stroke-width="4"/><path d="M14 ${(H / 6) * i} L${W - 14} ${(H / 6) * i + 14}" stroke="${c.accent}" stroke-width="4"/>`;
@@ -31,7 +51,7 @@ export function sampleSVG(sp, wCells, hCells) {
 }
 
 export function fishSVG(sp, wCells, hCells) {
-  if (sp.kind === 'sample') return sampleSVG(sp, wCells, hCells);
+  if (sp.kind === 'sample' || sp.kind === 'artifact') return sampleSVG(sp, wCells, hCells);
   const W = wCells * 100;
   const H = hCells * 100;
   const c = sp.colors;
@@ -120,4 +140,22 @@ export function marineSVG(m, unknown = false) {
     }
   }
   return `<svg viewBox="0 0 96 68" aria-hidden="true">${g}</svg>`;
+}
+
+/** Icona d'un element arqueològic per a l'Enciclopèdia (Fase 4). */
+export function archaeoSVG(kind, unknown = false) {
+  const c = unknown ? '#b9b2a4' : '#c8734a';
+  const w = unknown ? '#9a9488' : '#6e5a40';
+  const st = 'stroke="#5b4636" stroke-width="3" stroke-linejoin="round"';
+  const g = {
+    amphora: `<path d="M44 8h12v6h-2v14q14 6 14 26q0 18-14 30l-4 8-4-8Q32 72 32 54q0-20 14-26V14h-2z" fill="${c}" ${st}/><path d="M46 20q-12 2-12 14M54 20q12 2 12 14" stroke="${c}" stroke-width="5" fill="none"/>`,
+    anchor: `<rect x="20" y="22" width="60" height="10" rx="3" fill="#7a8088" ${st}/><rect x="44" y="18" width="12" height="18" fill="#7a8088" ${st}/><path d="M50 36v44M32 70q18 18 36 0" stroke="${w}" stroke-width="6" fill="none" stroke-linecap="round"/>`,
+    hull: [0, 1, 2, 3, 4].map((i) => `<path d="M${18 + i * 16} 80 q-${10 - i} -30 0 -56" stroke="${w}" stroke-width="7" fill="none" stroke-linecap="round"/>`).join('') + `<rect x="10" y="76" width="80" height="8" rx="3" fill="${w}"/>`,
+    ballast: [[30, 66, 14], [54, 70, 12], [72, 62, 10], [42, 50, 11], [62, 48, 9]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#9a9488" ${st}/>`).join(''),
+    galley: `<rect x="22" y="40" width="56" height="36" fill="#a8583a" ${st}/><rect x="28" y="34" width="44" height="8" fill="#d8c8a8" ${st}/><path d="M38 30q4-10 0-16M50 30q4-10 0-16M62 30q4-10 0-16" stroke="#9ab" stroke-width="3" fill="none"/>`,
+    windlass: `<rect x="20" y="40" width="60" height="22" rx="10" fill="${w}" ${st}/><rect x="14" y="34" width="8" height="40" fill="#5a4632"/><rect x="78" y="34" width="8" height="40" fill="#5a4632"/>`,
+    bell: `<path d="M50 14q-16 0-18 24l-4 30h44l-4-30q-2-24-18-24z" fill="${unknown ? c : '#6f9a5a'}" ${st}/><circle cx="50" cy="74" r="6" fill="#4a6a3a"/>`,
+    shards: [[28, 40], [56, 32], [40, 66], [70, 60]].map(([x, y], i) => `<path d="M${x} ${y} l16 -4 l4 12 l-18 6z" fill="${c}" ${st} transform="rotate(${i * 25} ${x} ${y})"/>`).join(''),
+  }[kind] || '';
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">${g}</svg>`;
 }

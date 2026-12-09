@@ -1,4 +1,4 @@
-// Misteris del Maresme — Fases 1–3: arrencada, bucle de joc i connexió entre mòduls.
+// Misteris del Maresme — Fases 1–4: arrencada, bucle de joc i connexió entre mòduls.
 
 import * as THREE from 'three';
 import { TUNING } from './config.js';
@@ -9,9 +9,9 @@ import { createSaveSystem } from './core/saveSystem.js';
 import { createGame } from './core/gameState.js';
 import { createFishing } from './core/fishing.js';
 import { usedCells } from './core/cargoGrid.js';
-import { waveHeight } from './core/waves.js';
+import { waveHeight, SEA } from './core/waves.js';
 import { LAYOUT, harborCalm, insideBasin, inPosidonia, depthAt, hazardNear, getHarbor, nearestHarbor } from './core/worldLayout.js';
-import { createSky, createLights, createWater, applyTimeOfDay, SKY, SUN_DIR } from './world/environment.js';
+import { createSky, createLights, createWater, applyTimeOfDay, applyWeather, SKY, SUN_DIR } from './world/environment.js';
 import { buildCoast } from './world/coast.js';
 import { createPlayerBoat } from './world/boat.js';
 import { createCameraRig } from './world/cameraRig.js';
@@ -20,6 +20,7 @@ import { createCargoView } from './ui/cargoView.js';
 import { createScreens } from './ui/screens.js';
 import { createDiveMode } from './diveMode.js';
 import { DIVE_ZONES, diveZoneAt } from './data/marineLife.js';
+import { createExpedition } from './expedition.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,7 +32,8 @@ function toast(text, kind = '') {
   t.textContent = text;
   box.appendChild(t);
   while (box.children.length > 3) box.firstChild.remove();
-  setTimeout(() => t.remove(), 2800);
+  // Els textos llargs (inventari arqueològic, pistes) es queden més estona
+  setTimeout(() => t.remove(), Math.max(2800, Math.min(7000, text.length * 55)));
 }
 
 // ---------- Renderitzador i escena ----------
@@ -88,6 +90,9 @@ const coarse = window.matchMedia('(pointer: coarse)').matches;
 if (coarse) document.body.classList.add('touch');
 window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 
+// ---------- Fase 4: sonar, jaciments, enfilació del nord i temporals ----------
+const expedition = createExpedition({ scene, game, boat, toast });
+
 // ---------- Vistes de la bodega i pantalles ----------
 const cargoViews = {
   sea: createCargoView({ game, toast }),
@@ -115,6 +120,7 @@ const screens = createScreens({
   onRest() {
     boat.react('dock');
   },
+  onClues: (ids) => expedition.notifyClues(ids),
   onOpenChange(top) {
     $('hud').hidden = mode !== 'play' || top === 'menu';
     document.body.classList.toggle('screen-open', !!top && top !== 'menu');
@@ -123,12 +129,12 @@ const screens = createScreens({
 });
 
 // ---------- Submarinisme (Fase 3) ----------
-const diveMode = createDiveMode({ camera, game, input, screens, toast });
+const diveMode = createDiveMode({ camera, game, input, screens, toast, onClues: (ids) => expedition.notifyClues(ids), stormNow: () => expedition.stormNow() });
 /** Zona d'immersió on es pot bussejar ara (aturat a prop de la boia), o null. */
 function diveZoneHere() {
   const b = boat.body;
   if (game.state.docked) return null;
-  return diveZoneAt(b.x, b.z);
+  return diveZoneAt(b.x, b.z, game.state.archaeo.revealed);
 }
 async function startDive() {
   const zone = diveZoneHere();
@@ -305,6 +311,11 @@ input.on((action) => {
   }
   if (mode !== 'play') return;
   if (action === 'help') { if (top === 'help') screens.back(); else screens.open('help'); return; }
+  if (action === 'logbook') {
+    if (top === 'logbook') screens.back();
+    else if (!top || top === 'cargo' || top === 'chart' || top === 'encyclopedia') screens.open('logbook');
+    return;
+  }
   if (action === 'encyclopedia') {
     if (top === 'encyclopedia') screens.back();
     else if (!top || top === 'cargo' || top === 'chart') screens.open('encyclopedia');
@@ -323,6 +334,7 @@ input.on((action) => {
   if (top) return; // amb una pantalla oberta no naveguem ni pesquem
   if (action === 'fish') onFishAction();
   if (action === 'dive') startDive();
+  if (action === 'sonar') expedition.ping();
   // E / Enter: amarrar a prop d'un port o bussejar a prop d'una boia
   if (action === 'port') { if (!nearPort() && diveZoneHere()) startDive(); else dock(); }
 });
@@ -408,6 +420,7 @@ function guideText() {
   if (fishing.phase === 'waiting') return { text: 'Esperant que piqui… Quan el suro s\'enfonsi, prem Estirar.', cls: '' };
   if (fishing.phase === 'bite') return { text: 'Pica! Estira ara!', cls: 'bite' };
   if (s.time.hour >= TUNING.day.endHour && !s.docked) return { text: 'Cau la tarda daurada. Amarra a qualsevol port i descansa fins demà.', cls: '' };
+  if (expedition.storm > 0.3 && !s.docked) return { text: "Temporal suau: més onada i aigua tèrbola. Torna a port o espera que passi.", cls: '' };
   if (s.stats.sold > 0) {
     if (s.discovered.length < 2 && !insideBasin(b.x, b.z)) return { text: 'Navega cap al nord (amunt a la Carta, tecla M) per descobrir Marina Port Premià.', cls: '' };
     return null;
@@ -468,6 +481,7 @@ function explore(dt, binfo) {
     if (Math.hypot(b.x - l.x, b.z - l.z) < TUNING.discovery.landmarkRadius) {
       const r = game.discoverLandmark(l.id);
       if (r.ok) toast(`Fita a la vista: ${l.name}. ${l.detail || ''}`.trim(), 'good');
+      if (r.ok && r.clue) setTimeout(() => expedition.notifyClues([r.clue]), 1800);
     }
   }
   const hz = hazardNear(b.x, b.z);
@@ -557,9 +571,11 @@ function frame() {
   rig.mode = showcase ? 'showcase' : 'follow';
   rig.update(dt, boat.root.position, boat.body.heading, showcase ? null : look);
 
+  expedition.update(dt, t, playing);
   const hour = game.state.time.hour;
   applyTimeOfDay(hour, { lights, scene });
-  water.update(t, camera.position);
+  applyWeather(expedition.storm, { lights, scene });
+  water.update(t, camera.position, expedition.storm, SEA.gain);
   coast.update(t, (x, z) => waveHeight(x, z, t, harborCalm(x, z)), hour, camera.position);
   lights.sun.position.copy(boat.root.position).addScaledVector(SUN_DIR, 160);
   lights.sun.target.position.copy(boat.root.position);
@@ -628,4 +644,4 @@ updateHudStatic();
 requestAnimationFrame(frame);
 
 // Accés de depuració per a les proves automàtiques (no afecta el joc)
-window.__maresme = { game, boat, fishing, screens, TUNING, LAYOUT, input, hadSave, renderer, scene, PORTS, getPort, nearPort, applyUpgrades, diveMode, DIVE_ZONES, startDive, get mode() { return mode; } };
+window.__maresme = { game, boat, fishing, screens, TUNING, LAYOUT, input, hadSave, renderer, scene, PORTS, getPort, nearPort, applyUpgrades, diveMode, DIVE_ZONES, startDive, expedition, get mode() { return mode; } };

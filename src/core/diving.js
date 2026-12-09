@@ -6,6 +6,7 @@ import { TUNING } from '../config.js';
 import { getMarine } from '../data/marineLife.js';
 import { placeItem, findFit } from './cargoGrid.js';
 import { getSpecies } from '../data/species.js';
+import { FEATURES } from '../data/archaeology.js';
 
 /** Capacitats del bussejador segons l'equip comprat. */
 export function diverStats(upgrades = {}) {
@@ -57,18 +58,23 @@ export function zoneLayout(zone) {
     return { x: Math.cos(a) * r, z: Math.sin(a) * r };
   };
   const rocks = [];
-  const nRocks = { roca: 14, pelagic: 7, sorra: 3, posidonia: 4 }[zone.habitat] || 4;
+  const archaeo = zone.kind === 'archaeo';
+  const W = archaeo ? WRECK_AT : null;
+  const nRocks = archaeo ? 6 : { roca: 14, pelagic: 7, sorra: 3, posidonia: 4 }[zone.habitat] || 4;
   for (let i = 0; i < nRocks; i++) {
-    const p = pick();
+    let p = pick();
+    // Als jaciments, les roques queden lluny del derelicte (que es vegi sencer)
+    for (let k = 0; W && k < 8 && Math.hypot(p.x - W.x, p.z - W.z) < 16; k++) p = pick();
     const tall = zone.habitat === 'roca' ? 1.6 + rand() * 3.2 : 0.6 + rand() * 1.4;
     rocks.push({ ...p, r: 2.2 + rand() * (zone.habitat === 'roca' ? 4 : 2.5), h: tall });
   }
-  const layout = { zone, rocks, samples: [], creatures: [] };
+  const layout = { zone, rocks, samples: [], creatures: [], features: [], wreck: null };
   zone.samples.forEach((type, i) => {
     const p = pick();
     layout.samples.push({ id: `${zone.id}-m${i}`, type, x: p.x, z: p.z, y: 0 });
   });
   for (const s of layout.samples) s.y = seabedY(layout, s.x, s.z) + 0.25;
+  if (archaeo) placeSite(layout);
   zone.species.forEach((id, i) => {
     const m = getMarine(id);
     if (!m) return;
@@ -98,6 +104,44 @@ export function zoneLayout(zone) {
     }
   });
   return layout;
+}
+
+// ---------- Jaciments arqueològics (Fase 4) ----------
+const WRECK_AT = { x: 3, z: -13 };
+const WRECK_LEN = { romana: 14, llaut: 10, berganti: 18 };
+// Posició de cada tipus d'element respecte del derelicte (a: al llarg del buc, b: de costat)
+const FEATURE_SPOT = {
+  amphora: { a: 0.05, b: 0.15, h: 0.9 },
+  hull: { a: -0.15, b: 0.55, h: 0.7 },
+  ballast: { a: -0.05, b: -0.1, h: 0.4 },
+  anchor: { a: 0.85, b: 0.25, h: 0.3 },
+  galley: { a: -0.35, b: -0.05, h: 0.5 },
+  windlass: { a: 0.35, b: 0, h: 0.8 },
+  bell: { a: 0.25, b: -0.45, h: 0.5 },
+  shards: { a: -0.6, b: 0.9, h: 0.2 },
+};
+
+/** Col·loca el derelicte, els elements per escanejar i les peces soltes d'un jaciment. */
+function placeSite(layout) {
+  const { zone } = layout;
+  const len = zone.wreck ? WRECK_LEN[zone.wreck] : 12;
+  const heading = 0.6;
+  const ax = Math.sin(heading);
+  const az = Math.cos(heading);
+  const at = (a, b) => ({ x: WRECK_AT.x + ax * a * len + az * b * len * 0.35, z: WRECK_AT.z + az * a * len - ax * b * len * 0.35 });
+  layout.wreck = zone.wreck ? { type: zone.wreck, x: WRECK_AT.x, z: WRECK_AT.z, heading, len } : null;
+  layout.features = zone.features.map((id, i) => {
+    // Sense derelicte (camp d'àmfores), els elements s'escampen en cercle
+    const spot = FEATURE_SPOT[FEATURES[id].kind] || { a: 0, b: 0, h: 0.5 };
+    const p = zone.wreck ? at(spot.a, spot.b) : { x: WRECK_AT.x + Math.cos(i * 2.1) * 9, z: WRECK_AT.z + Math.sin(i * 2.1) * 9 };
+    return { id, kind: FEATURES[id].kind, model: FEATURES[id].model, x: p.x, z: p.z, y: seabedY(layout, p.x, p.z) + spot.h };
+  });
+  zone.pieces.forEach((pid, i) => {
+    const f = layout.features[i % layout.features.length];
+    const x = f.x + (i % 2 ? 2.2 : -2.4);
+    const z = f.z + 1.6;
+    layout.samples.push({ id: `piece:${pid}`, type: pid, artifact: true, x, z, y: seabedY(layout, x, z) + 0.25 });
+  });
 }
 
 /** Posició d'una criatura a l'instant t (moviment tranquil segons el comportament). */

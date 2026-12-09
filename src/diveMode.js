@@ -6,10 +6,11 @@ import * as THREE from 'three';
 import { TUNING } from './config.js';
 import { getSpecies } from './data/species.js';
 import { getMarine } from './data/marineLife.js';
+import { FEATURES } from './data/archaeology.js';
 import { diverStats, createDiver, stepDiver, beginAscent, zoneLayout, seabedY, findScanTarget, findSample } from './core/diving.js';
 import { createUnderwater, createDiveCamera } from './world/underwater.js';
 
-export function createDiveMode({ camera, game, input, screens, toast, sfx = () => {} }) {
+export function createDiveMode({ camera, game, input, screens, toast, sfx = () => {}, onClues = () => {}, stormNow = () => 0 }) {
   const $ = (id) => document.getElementById(id);
   const hudEl = $('dive-hud');
   const q = (r) => hudEl.querySelector(`[data-ref="${r}"]`);
@@ -40,6 +41,7 @@ export function createDiveMode({ camera, game, input, screens, toast, sfx = () =
     onExit: null,
     busy: false,     // durant les transicions (fosa)
     get scene() { return world.scene; },
+    cam, // càmera del bussejador (per a les proves)
   };
 
   function fadeTo(on) {
@@ -58,7 +60,7 @@ export function createDiveMode({ camera, game, input, screens, toast, sfx = () =
     dm.taken = [...taken];
     dm.scan = null;
     dm.onExit = onExit;
-    world.enter(dm.layout, { taken: dm.taken, hour: game.state.time.hour });
+    world.enter(dm.layout, { taken: dm.taken, hour: game.state.time.hour, storm: stormNow() });
     cam.snap(dm.diver);
     camera.position.set(dm.diver.x + 3, -0.5, dm.diver.z + 4);
     ui.zone.textContent = zone.name;
@@ -69,7 +71,11 @@ export function createDiveMode({ camera, game, input, screens, toast, sfx = () =
     await fadeTo(false);
     dm.busy = false;
     const deep = !game.state.upgrades.neopre && zone.floor > dm.stats.maxDepth + 0.2;
-    toast(deep ? `${zone.name}. Sense neoprè només pots baixar fins a ${dm.stats.maxDepth} m.` : `${zone.name}. Apunta als animals i escaneja'ls!`, deep ? 'warn' : 'good');
+    const hello = zone.kind === 'archaeo'
+      ? `${zone.name} (${zone.era}). Escaneja les restes sense tocar-les i recull només les peces soltes.`
+      : `${zone.name}. Apunta als animals i escaneja'ls!`;
+    toast(deep ? `${zone.name}. Sense neoprè només pots baixar fins a ${dm.stats.maxDepth} m.` : hello, deep ? 'warn' : 'good');
+    if (stormNow() > 0.3) setTimeout(() => toast("Temporal suau a dalt: l'aigua és tèrbola. Bon moment per tornar a port.", 'warn'), 2600);
   };
 
   async function finish() {
@@ -95,19 +101,20 @@ export function createDiveMode({ camera, game, input, screens, toast, sfx = () =
     if (!d || d.phase !== 'swim' || dm.busy) return;
     const s = findSample(d, dm.layout.samples, dm.taken);
     if (s) {
-      const r = game.collectSample(s.id, s.type);
+      const r = s.artifact ? game.collectPiece(s.type) : game.collectSample(s.id, s.type);
       if (r.ok) {
         dm.taken.push(s.id);
         world.hideSample(s.id);
-        toast(`Recollit: ${getSpecies(s.type).name}`, 'good');
+        toast(s.artifact ? `Peça solta recollida: ${getSpecies(s.type).name}. L'Arqueòleg del Port Balís la documentarà.` : `Recollit: ${getSpecies(s.type).name}`, 'good');
         sfx('pick');
+        if (r.clue) onClues([r.clue]);
       } else toast(r.reason, 'warn');
       return;
     }
     if (dm.scan) return;
     const f = facing();
     const t = findScanTarget(d, f.x, f.z, world.targets());
-    if (!t) { toast('Apunta l\'escàner cap a un animal o planta a prop (menys de 8 m).'); return; }
+    if (!t) { toast(dm.zone.kind === 'archaeo' ? "Apunta l'escàner cap a les restes o els animals (menys de 8 m)." : 'Apunta l\'escàner cap a un animal o planta a prop (menys de 8 m).'); return; }
     dm.scan = { target: t, t: 0 };
   }
 
@@ -157,13 +164,25 @@ export function createDiveMode({ camera, game, input, screens, toast, sfx = () =
           dm.scan.target = tg;
           dm.scan.t += dt;
           if (dm.scan.t >= TUNING.diving.scanSec) {
-            const m = getMarine(tg.species);
-            const r = game.scan(tg.species);
             dm.scan = null;
-            if (r.ok && r.isNew) {
-              toast(`Nova a l'enciclopèdia: ${m.name}! Beca de recerca +${r.reward}`, 'good');
-              sfx('coin');
-            } else if (r.ok) toast(`${m.name}: ja la tens a l'enciclopèdia.`);
+            if (tg.feature) {
+              // Inventari arqueològic in situ (no es toca res)
+              const f = FEATURES[tg.feature];
+              const r = game.scanFeature(tg.feature);
+              if (r.ok && r.isNew) {
+                toast(`Inventariat: ${f.name}. ${f.text} (+${r.reward})`, 'good');
+                sfx('coin');
+                if (r.clues.length) setTimeout(() => onClues(r.clues), 1400);
+              } else if (r.ok) toast(`${f.name}: ja és a l'inventari.`);
+            } else {
+              const m = getMarine(tg.species);
+              const r = game.scan(tg.species);
+              if (r.ok && r.isNew) {
+                toast(`Nova a l'enciclopèdia: ${m.name}! Beca de recerca +${r.reward}`, 'good');
+                sfx('coin');
+                if (r.clue) setTimeout(() => onClues([r.clue]), 1400);
+              } else if (r.ok) toast(`${m.name}: ja la tens a l'enciclopèdia.`);
+            }
           }
         }
       }
@@ -171,7 +190,7 @@ export function createDiveMode({ camera, game, input, screens, toast, sfx = () =
       cam.update(dt, d, look, Math.hypot(d.vx, d.vz) > 0.5);
     }
     world.update(dt, t, d, { scanning: dm.scan ? dm.scan.target : null });
-    world.setLight(game.state.time.hour);
+    world.setLight(game.state.time.hour, stormNow());
     dm.updateHud();
   };
 
@@ -203,8 +222,8 @@ export function createDiveMode({ camera, game, input, screens, toast, sfx = () =
       const tg = findScanTarget(d, f.x, f.z, world.targets());
       if (tg) {
         target = tg;
-        const known = game.state.encyclopedia[tg.species];
-        label = known ? getMarine(tg.species).name : 'Espècie per catalogar';
+        if (tg.feature) label = game.state.archaeo.scanned[tg.feature] ? FEATURES[tg.feature].name : 'Resta per inventariar';
+        else label = game.state.encyclopedia[tg.species] ? getMarine(tg.species).name : 'Espècie per catalogar';
       }
     }
     ui.scanBtn.textContent = sample ? 'Recollir' : 'Escanejar';

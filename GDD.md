@@ -32,6 +32,15 @@ Aventura de pesca i exploració en 3D a la costa del Maresme (Port Masnou → Ca
 - **Praderia de Mataró:** milers de fulles instanciades que es gronxen, raigs de sol, càustiques al fons i partícules en suspensió.
 - **Controls:** escriptori `WASD` (relatiu a la càmera), ratolí per a la càmera, `Espai` pujar, `Maj` baixar, clic per escanejar o recollir, `Esc` tornar a la barca. Mòbil: joystick, botons «Pujar», «Baixar», «Escanejar» i «Tornar a la barca» (≥ 48 px).
 
+## Fase 4 (implementada)
+- **Sonar** (Drassana del Port Balís, 150): tecla `N` o botó «Sonar». L'anell s'expandeix 150 m i revela els jaciments amagats a l'abast, amb el rumb i una boia nova (bandera de busseig amb banderí groc). Fins que no es descobreixen, no s'hi pot bussejar.
+- **Jaciments** (`data/archaeology.js`), entre Vilassar de Mar i Calella: camp d'àmfores Pascual 1 de Vilassar (s. I aC), nau romana de Caldes amb àmfores Dressel 1 (s. I aC), llaüt de vela llatina d'Arenys (s. XVIII, 8,2 m: cal neoprè) i bergantí-goleta de Calella (s. XIX, amagat). Cada derelicte és una càpsula del temps: s'inventarien in situ 3 elements de construcció naval i vida a bord (beca de 5 per element nou) i només es recullen les peces soltes (8 en total, un sol cop), que no es venen: es lliuren a l'**Arqueòleg subaquàtic** del Port Balís.
+- **Senyals del nord:** el bergantí no surt al sonar («eco confús»). L'Arqueòleg dona la pista d'un diari de bord: quan des del mar el Far de Calella tapa Les Torretes, mar endins a uns 200 m del far. Al tram nord, un indicador «Far ↔ Torretes» mostra l'angle; amb l'enfilació (±2°) s'obre l'evidència, i sobre el derelicte apareix la boia. La carta dibuixa la línia d'enfilació quan en tens la pista.
+- **Quadern de Bitàcora** (tecla `Q` o botó «Quadern»): tres misteris (L'alguer protector, La ruta del vi, Senyals del nord) amb tres desplegables cadascun (Ubicació / Port, Evidència observada, Causa / Explicació). Les opcions són comunes i s'obren amb les pistes del món; n'hi ha de falses plausibles (xarxes perdudes, raig del far, «les grans marees del Mediterrani»…). «Validar trio» només confirma quan les tres deduccions són correctes alhora i no diu quina falla. Cada trio: 40 monedes. Diari de pistes amb la font de cada una.
+- **D'on surten les pistes:** aigua tèrbola (lliurar mostres a la Biòloga o veure Mataró durant un temporal), barrera de posidònia (escanejar la posidònia), àmfores (escanejar Pascual 1 i Dressel 1), ruta romana (lliurar una peça romana a l'Arqueòleg), enfilació (veure-la des del mar), telègraf òptic (descobrir Les Torretes).
+- **Temporals costaners suaus:** un al dia d'1,5 h de joc (comença entre les 12:00 i les 15:00 segons el dia). Onades fins a +60 %, cel més gris, horitzó una mica més a prop i aigua tèrbola sota la superfície. Avís i consell de tornar a port; cap perill ni pèrdua.
+- **Tancament:** amb els tres trios, missatge final al Quadern i diàlegs de reconeixement a cada port (i a l'Arqueòleg). Es pot continuar jugant.
+
 ## Ritme i economia (apartat 3.3)
 - Velocitat de creuer 10 m/s → 300–450 m en 30–45 s (distància entre ports de la Fase 2).
 - Primera bodega plena (5×4) ≈ 100 monedes (prova automàtica: mitjana 75–130).
@@ -40,6 +49,7 @@ Aventura de pesca i exploració en 3D a la costa del Maresme (Port Masnou → Ca
 - 2026-12-09 — Fase 1 segons l'especificació v6 i el missatge de l'usuari (regles transversals: sense terror, low-poly per codi amb mòdul preparat per a .glb, controls duals, botons ≥ 48 px, localStorage, ritme 3.3).
 - 2026-12-09 — Fase 2 segons el prompt de fases (l'usuari: «Fem el seguent»).
 - 2026-12-09 — Fase 3 segons el prompt de fases (l'usuari: «Seguent»).
+- 2026-12-09 — Fase 4 segons el prompt de fases (l'usuari: «Fem fase 4»).
 
 ## Decisions provisionals (pendents de validar per l'usuari)
 - Mini-joc de pesca simple (llançar + estirar a temps).
@@ -49,4 +59,5 @@ Aventura de pesca i exploració en 3D a la costa del Maresme (Port Masnou → Ca
 - Bodega 6×5 a Premià (140).
 - Busseig: oxigen 50 s (105 s amb l'ampolla gran); preus del kit 80, aletes 70, neoprè 80, ampolla 160; beca de 4 per espècie nova; bonus de fondeig 8; mostres de 5 a 16 monedes.
 - Ubicació i fondària de les quatre zones d'immersió (`DIVE_ZONES`).
+- Fase 4: sonar 150 monedes al Balís (l'especificació parla de ~220 per a «sonar / motor»); abast 150 m; Arqueòleg al Port Balís; ubicació dels quatre jaciments i noms dels derelictes (llaüt d'Arenys, nau de Caldes, bergantí de Calella); peces de 12 a 20 monedes; 40 per trio; temporal diari d'1,5 h; pistes falses del quadern; el bergantí a 200 m del far sobre l'enfilació.
 - Posidònia de Mataró com a zona sense pesca, però sí d'immersió.

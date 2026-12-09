@@ -1,11 +1,11 @@
-# Misteris del Maresme — Fase 3
+# Misteris del Maresme
 
 Joc web 3D (Three.js / WebGL) de pesca i exploració a la costa del Maresme, sense terror.
-Implementa les **Fases 1, 2 i 3** de l'especificació `CLAUDE-maresme-3d-v6.md`:
+Implementa les **quatre fases** de l'especificació `CLAUDE-maresme-3d-v6.md`:
 mar mediterrani lluminós, barca amb gos a la proa, controls duals, bodega tipus puzle i desat automàtic (Fase 1);
 la costa del Maresme de sud a nord amb els cinc ports reals (Masnou, Premià, Mataró, Balís, Arenys), el tram de Calella
 amb el Far (1859) i Les Torretes, rellotge solar fins a la tarda daurada, avisos de calat, carta nàutica i un personatge
-i un mercat propis a cada port (Fase 2); submarinisme en 3a persona a quatre hàbitats, oxigen, escàner no letal, Enciclopèdia d'espècies i mostres per a la Biòloga de Mataró (Fase 3). El Quadern i els derelictes arriben a la Fase 4.
+i un mercat propis a cada port (Fase 2); submarinisme en 3a persona a quatre hàbitats, oxigen, escàner no letal, Enciclopèdia d'espècies i mostres per a la Biòloga de Mataró (Fase 3). Sonar, àmfores romanes i derelictes, l'enigma del Far de Calella i Les Torretes, el Quadern de Bitàcora per trios i temporals suaus (Fase 4).
 
 ## Requisits
 - Per jugar: un navegador modern (Chrome, Edge, Firefox, Safari) amb WebGL.
@@ -34,3 +34,6 @@ Obre `dist/index.html` amb doble clic o publica'l a qualsevol servidor estàtic.
 | Escanejar / recollir mostra | Clic o `F` | Botó «Escanejar» |
 | Tornar a la barca | `Esc` | Botó «Tornar a la barca» |
 | Enciclopèdia | `C` | Botó «Fauna» |
+| Sonar | `N` (quan el tinguis) | Botó «Sonar» |
+| Quadern de Bitàcora | `Q` | Botó «Quadern» |
+| Validar trio · Tornar | Botons fixos al peu del Quadern · `Esc` | Botons fixos al peu del Quadern |

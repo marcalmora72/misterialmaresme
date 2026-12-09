@@ -3,16 +3,19 @@
 // Premià, mercat a Mataró, club de vela al Balís i subhasta electrònica a Arenys (16:00–18:30).
 // Regla 2.2 de l'especificació: TOTES les pantalles tenen un botó «Tornar» fix i sempre visible
 // (i la tecla Esc). Cap pantalla pot deixar el jugador bloquejat.
+// Fase 4: Quadern de Bitàcora, Centre d'arqueologia del Port Balís i diàlegs finals.
 
 import { TUNING } from '../config.js';
-import { getSpecies } from '../data/species.js';
+import { getSpecies, isFish, isArtifact } from '../data/species.js';
 import { getPort } from '../data/ports.js';
 import { marketStatus, fmtHour } from '../core/market.js';
 import { COIN_SVG } from './fishArt.js';
 import { portraitSVG } from './portraits.js';
 import { MARINE, HABITATS, DIVE_ZONES } from '../data/marineLife.js';
-import { marineSVG } from './fishArt.js';
+import { marineSVG, archaeoSVG } from './fishArt.js';
 import { chartSVG, chartLegend } from './chart.js';
+import { createLogbookView, FINAL_LINES } from './logbook.js';
+import { FEATURES, SITES, PIECES } from '../data/archaeology.js';
 
 const ICONS = {
   hold: '<svg viewBox="0 0 48 48"><rect x="6" y="10" width="36" height="28" rx="4" fill="#c98d52" stroke="#5a3418" stroke-width="3"/><path d="M18 10v28M30 10v28M6 24h36" stroke="#5a3418" stroke-width="3"/></svg>',
@@ -20,10 +23,11 @@ const ICONS = {
   fins: '<svg viewBox="0 0 48 48"><path d="M14 8h8v14l6 18H8l6-18z" fill="#f2c230" stroke="#8a6a1a" stroke-width="3" stroke-linejoin="round"/><path d="M28 8h8v14l6 18H28" fill="#f2c230" stroke="#8a6a1a" stroke-width="3" stroke-linejoin="round" opacity=".8"/></svg>',
   suit: '<svg viewBox="0 0 48 48"><path d="M16 6h16l6 10-6 4v22H16V20l-6-4z" fill="#22506a" stroke="#0f2a3a" stroke-width="3" stroke-linejoin="round"/><path d="M16 24h16" stroke="#2fb0a0" stroke-width="4"/></svg>',
   tank: '<svg viewBox="0 0 48 48"><rect x="16" y="12" width="16" height="30" rx="8" fill="#4f9a6a" stroke="#2c5a3c" stroke-width="3"/><rect x="21" y="5" width="6" height="8" fill="#7a7f86"/><text x="24" y="33" font-size="10" text-anchor="middle" fill="#fff" font-family="sans-serif">O2</text></svg>',
+  sonar: '<svg viewBox="0 0 48 48"><path d="M8 34h32l-4 6H12z" fill="#c98d52" stroke="#5a3418" stroke-width="3"/><path d="M24 30v-6" stroke="#5a3418" stroke-width="3"/><path d="M14 18q10-10 20 0M18 22q6-5 12 0" stroke="#2f8f8a" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="24" cy="24" r="3" fill="#2f8f8a"/></svg>',
   motor: '<svg viewBox="0 0 48 48"><rect x="10" y="14" width="24" height="20" rx="4" fill="#8a9098" stroke="#4a5058" stroke-width="3"/><circle cx="38" cy="24" r="6" fill="#6a7078"/><path d="M14 20h16M14 26h16" stroke="#4a5058" stroke-width="2"/></svg>',
 };
 
-export function createScreens({ game, getBoat = () => null, cargoViews, input, toast, onUndock, onRest = () => {}, onOpenChange, sfx = () => {} }) {
+export function createScreens({ game, getBoat = () => null, cargoViews, input, toast, onUndock, onRest = () => {}, onOpenChange, sfx = () => {}, onClues = () => {} }) {
   const stack = [];
   const $ = (id) => document.getElementById(id);
   const screens = {
@@ -33,7 +37,9 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     help: $('screen-help'),
     chart: $('screen-chart'),
     encyclopedia: $('screen-encyclopedia'),
+    logbook: $('screen-logbook'),
   };
+  const logbookView = createLogbookView({ el: screens.logbook, game, toast, sfx });
 
   // ---------- Pila de pantalles ----------
   function show(name) {
@@ -59,8 +65,9 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     if (name === 'help') game.markHelpSeen();
     if (name === 'chart') renderChart();
     if (name === 'encyclopedia') renderEncyclopedia();
+    if (name === 'logbook') logbookView.render();
     refreshVisibility();
-    const btn = screens[name].querySelector('[data-act="back"], .btn-primary');
+    const btn = screens[name].querySelector(name === 'logbook' ? '[data-act="back"]' : '[data-act="back"], .btn-primary');
     if (btn) setTimeout(() => btn.focus({ preventScroll: true }), 30);
   }
   function back() {
@@ -133,13 +140,15 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     const s = game.state;
     const canRest = s.time.hour >= TUNING.day.restFromHour;
     const slot = screens.port.querySelector('[data-slot="host"]');
-    const line = p.character.lines[lineIdx % p.character.lines.length];
+    // Quadern complet: cada port té un diàleg de reconeixement
+    const final = s.logbook.complete && FINAL_LINES[p.id];
+    const line = final && lineIdx % 2 === 0 ? FINAL_LINES[p.id] : p.character.lines[lineIdx % p.character.lines.length];
     slot.innerHTML = `
       <div class="host-card">
         <div class="portrait">${portraitSVG(p.character.look)}</div>
         <div class="host-text">
           <b>${p.character.role}</b>
-          <p class="host-line">«${line}»</p>
+          <p class="host-line ${final && lineIdx % 2 === 0 ? 'final' : ''}">«${line}»</p>
           <p class="host-id">${p.identity}</p>
         </div>
         <div class="host-side">
@@ -166,6 +175,24 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     auction = null;
   }
 
+  /** Centre d'arqueologia subaquàtica del Port Balís: l'Arqueòleg documenta les peces soltes. */
+  function archaeoCentre() {
+    const s = game.state;
+    const pieces = s.cargo.items.filter((i) => isArtifact(i.speciesId));
+    const sum = pieces.reduce((a, i) => a + getSpecies(i.speciesId).price, 0);
+    const total = Object.keys(PIECES).length;
+    const lines = [
+      s.logbook.complete ? 'Les teves peces ja són a l\'exposició. Hem documentat tres càpsules del temps sense treure-les del seu lloc.' : null,
+      pieces.length ? 'Que bé! Les documentarem, les dessalarem a poc a poc i les exposarem.' : null,
+      s.upgrades.sonar ? 'Navega a poc a poc entre Vilassar i Arenys i fes servir el sonar: el fons hi guarda àmfores romanes.' : 'Amb un sonar (aquí mateix, a la drassana) trobaries les restes que dormen entre Vilassar i Arenys.',
+      'Els derelictes no es toquen: s\'escanegen on són. Només recollim les peces soltes que el corrent podria perdre.',
+    ].filter(Boolean);
+    return `<div class="monitor archaeo"><div class="host-card mini"><div class="portrait">${portraitSVG('arqueoleg')}</div>
+      <div class="host-text"><b>Arqueòleg subaquàtic · Centre d'arqueologia</b><p class="host-line">«${lines[0]}»</p></div></div>
+      <p class="empty" style="margin:6px 0 0">Exposició: ${s.archaeo.delivered.length} de ${total} peces · Inventari in situ: ${Object.keys(s.archaeo.scanned).length} de ${Object.keys(FEATURES).length} elements.</p>
+      <div class="btn-row"><button class="btn btn-primary" data-act="deliverPieces" ${pieces.length ? '' : 'disabled'}>Lliurar peces · <span class="price">${COIN_SVG}${sum}</span></button></div></div>`;
+  }
+
   function renderLlotja() {
     const slot = screens.port.querySelector('[data-slot="llotja"]');
     const p = here();
@@ -173,14 +200,23 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     title.textContent = p.market ? MARKET_TITLES[p.market.kind] : 'Club nàutic';
     if (auction) { renderAuction(slot); return; }
     if (!p.market) {
-      slot.innerHTML = `
+      slot.innerHTML = `${archaeoCentre()}
         <p><b>${p.name}</b> és un port esportiu: aquí no hi ha llotja de peix.</p>
         <p class="empty">Velers entrenant per a les regates i el club nàutic ple de vida. Per vendre, navega fins a Mataró (al sud) o fins a la Llotja d'Arenys (al nord, a partir de les 16:00).</p>`;
+      const dp = slot.querySelector('[data-act="deliverPieces"]');
+      if (dp) dp.onclick = () => {
+        const r = game.deliverPieces();
+        if (!r.ok) { toast(r.reason, 'warn'); return; }
+        sfx('coin');
+        toast(`L'Arqueòleg documenta ${r.count === 1 ? 'la peça' : `les ${r.count} peces`} per a l'exposició: +${r.earned} monedes`, 'good');
+        if (r.clues.length) setTimeout(() => onClues(r.clues), 1600);
+      };
       return;
     }
     const s = game.state;
     const st = marketStatus(p, s.time.hour);
-    const items = s.cargo.items.filter((i) => getSpecies(i.speciesId).kind !== 'sample');
+    const items = s.cargo.items.filter((i) => isFish(i.speciesId));
+    const pieces = s.cargo.items.filter((i) => isArtifact(i.speciesId));
     const samples = s.cargo.items.filter((i) => getSpecies(i.speciesId).kind === 'sample');
     // Mataró: centre de monitoratge de la posidònia (la Biòloga compra les mostres de busseig)
     let monitor = '';
@@ -192,6 +228,7 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     } else if (samples.length) {
       monitor = `<p class="market-closed">Les ${samples.length} mostres de busseig no es venen aquí: les compra la Biòloga de Mataró.</p>`;
     }
+    if (pieces.length) monitor += `<p class="market-closed">Les peces arqueològiques no es venen: porta-les a l'Arqueòleg del Port Balís.</p>`;
     const groups = {};
     for (const it of items) {
       groups[it.speciesId] = groups[it.speciesId] || { n: 0, sp: getSpecies(it.speciesId), price: game.quote(it.speciesId) };
@@ -232,7 +269,14 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     const deliver = slot.querySelector('[data-act="deliver"]');
     if (deliver) deliver.onclick = () => {
       const r = game.deliverSamples();
-      if (r.ok) { toast(`La Biòloga t'agraeix les ${r.count} mostres: +${r.earned} monedes`, 'good'); sfx('coin'); } else toast(r.reason, 'warn');
+      if (r.ok) {
+        toast(`La Biòloga t'agraeix les ${r.count} mostres: +${r.earned} monedes`, 'good');
+        sfx('coin');
+        if (r.clue) setTimeout(() => {
+          toast("Biòloga: «Després dels temporals, la mostra d'aigua surt tèrbola i la platja perd sorra. Abans, la praderia ho frenava.»", 'clue');
+          onClues([r.clue]);
+        }, 1400);
+      } else toast(r.reason, 'warn');
     };
     const wait = slot.querySelector('[data-act="wait"]');
     if (wait) wait.onclick = () => {
@@ -334,7 +378,7 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
       html += buyCard(ICONS.hold, 'Ampliar la bodega', `${cur.label} ${cur.cols}×${cur.rows} → <b>${next.label} ${next.cols}×${next.rows}</b>. Les captures es queden on són.`, 'buyHold', next.cost);
     }
     // Millores de la barca i de l'equip de busseig: cada una a la seva drassana
-    const GEAR_ICONS = { motor: ICONS.motor, kit: ICONS.scanner, aletes: ICONS.fins, neopre: ICONS.suit, ampolla: ICONS.tank };
+    const GEAR_ICONS = { motor: ICONS.motor, kit: ICONS.scanner, aletes: ICONS.fins, neopre: ICONS.suit, ampolla: ICONS.tank, sonar: ICONS.sonar };
     for (const [id, up] of Object.entries(TUNING.upgrades)) {
       if (s.upgrades[id]) {
         html += `<div class="shop-item owned"><div class="thumb">${GEAR_ICONS[id]}</div><div><h4>${up.name} ✓</h4><p>Ja el tens.</p></div></div>`;
@@ -369,6 +413,7 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
           aletes: 'Aletes noves: nedaràs molt més àgil.',
           neopre: 'Neoprè nou: ja pots baixar als fons de roca.',
           ampolla: "Ampolla avançada: immersions de més d'un minut i mig!",
+          sonar: 'Sonar instal·lat! Navega entre Vilassar i Arenys i prem N (o «Sonar») per escoltar el fons.',
         }[id];
         toast(msg, 'good');
       };
@@ -379,11 +424,12 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
   function renderEncyclopedia() {
     const enc = game.state.encyclopedia;
     const known = MARINE.filter((m) => enc[m.id]).length;
+    const ZONES = DIVE_ZONES.filter((z) => !z.hidden);
     let html = `<div class="enc-head"><span class="enc-progress">${known} de ${MARINE.length} espècies catalogades</span>
       <span class="empty">Escaneja-les sota l'aigua: sense pescar-les ni fer-los mal.</span></div>`;
     for (const h of Object.values(HABITATS)) {
       const list = MARINE.filter((m) => m.habitat === h.id);
-      const zone = DIVE_ZONES.find((z) => z.habitat === h.id);
+      const zone = ZONES.find((z) => z.habitat === h.id);
       html += `<section class="enc-habitat"><h3>${h.name}</h3>${zone ? `<p class="empty" style="margin-top:-4px">Immersió: ${zone.name}</p>` : ''}<div class="enc-grid">`;
       for (const m of list) {
         const e = enc[m.id];
@@ -393,6 +439,19 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
       }
       html += '</div></section>';
     }
+    // Arqueologia subaquàtica (Fase 4): inventari in situ dels jaciments
+    const sc = game.state.archaeo.scanned;
+    html += `<section class="enc-habitat"><h3>Arqueologia subaquàtica</h3><p class="empty" style="margin-top:-4px">Càpsules del temps entre Vilassar de Mar i Calella. S'escanegen sense tocar-les.</p><div class="enc-grid">`;
+    for (const site of SITES) {
+      const known = game.state.archaeo.revealed.includes(site.id);
+      for (const fid of site.features) {
+        const f = FEATURES[fid];
+        html += sc[fid]
+          ? `<div class="enc-card arq"><div class="art">${archaeoSVG(f.kind)}</div><div><b>${f.name}</b><i>${site.name} · ${site.era}</i><p>${f.text}</p></div></div>`
+          : `<div class="enc-card unknown arq"><div class="art">${archaeoSVG(f.kind, true)}</div><div><b>???</b><i>${known ? site.name : 'Jaciment per descobrir'}</i><p>Encara no l'has inventariat.</p></div></div>`;
+      }
+    }
+    html += '</div></section>';
     screens.encyclopedia.querySelector('[data-slot="enc"]').innerHTML = html;
   }
 

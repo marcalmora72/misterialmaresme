@@ -12,6 +12,7 @@ src/
   config.js            Valors ajustables (TUNING): velocitats, economia, mides de la bodega…
   main.js              Arrencada, bucle de joc i connexió entre mòduls
   diveMode.js          Mode immersió: entrada/sortida amb fosa, controls, oxigen, escàner i HUD
+  expedition.js        Fase 4 a la superfície: sonar, boies dels jaciments, enfilació Far–Torretes i temporals
   index.html, styles.css  Plantilla i estils (fusta, pergamí, botons ≥ 48 px)
   core/                Lògica pura (sense DOM ni Three.js, amb proves)
     cargoGrid.js       Graella de càrrega: col·locar, moure, girar, sense sobreposar
@@ -22,16 +23,21 @@ src/
     worldLayout.js     Costa S→N: 5 dàrsenes (plantilla del Masnou), esculls, baixos, posidònia, fondària, col·lisions
     market.js          Mercats de cada port: horaris, preus i saturació
     fishing.js         Pesca amb canya bàsica
-    diving.js          Bus: estadístiques per equip, moviment, oxigen, fons, escàner i mostres
+    diving.js          Bus: estadístiques per equip, moviment, oxigen, fons, escàner, mostres i jaciments
+    logbook.js         Quadern: opcions segons les pistes, validació per trios i enfilació Far–Torretes
+    weather.js         Temporals suaus (intensitat segons el dia i l'hora)
   data/species.js      Espècies reals (forma a la bodega, preu, colors)
   data/ports.js        Els cinc ports reals, personatges, Calella, Far i Torretes
-  data/marineLife.js   Hàbitats, 31 espècies marines (escàner) i les quatre zones d'immersió
+  data/marineLife.js   Hàbitats, 31 espècies marines (escàner) i les zones d'immersió (+ jaciments amagats)
+  data/archaeology.js  Jaciments, elements per inventariar i peces soltes (Fase 4)
+  data/logbook.js      Misteris, ubicacions i pistes del Quadern de Bitàcora
   world/               Renderitzat 3D
     models.js          BIBLIOTECA DE MODELS low-poly per codi + ganxo per a .glb
     environment.js     Cel, cicle de llum (8–20 h) i shader de l'aigua (calma a les dàrsenes, baixos, posidònia)
     coast.js           Costa 3D: ports per estil, pobles, Calella, far, torretes; decorat fusionat per trams
     boat.js            Barca del jugador, gos, estela i suro
     cameraRig.js       Càmera en 3a persona
+    archaeoModels.js   Models de les àmfores, derelictes, elements i peces (registerBuilder)
     underwater.js      Escena submarina (fons, roques, posidònia instanciada, raigs, criatures, mostres) i càmera del bus
   input/input.js       Teclat, ratolí, tocs i joystick virtual
   ui/                  Interfície (DOM)
@@ -39,7 +45,8 @@ src/
     screens.js         Pila de pantalles: Bodega, Port (personatge, Llotja segons el mercat, Drassana), Carta, Ajuda, menú
     chart.js           Carta nàutica SVG
     portraits.js       Retrats SVG dels personatges dels ports
-    fishArt.js         Il·lustracions SVG dels peixos, mostres i fauna (Enciclopèdia)
+    fishArt.js         Il·lustracions SVG dels peixos, mostres, peces i fauna (Enciclopèdia)
+    logbook.js         Pantalla del Quadern de Bitàcora i diàlegs finals
 tests/core.test.mjs    Proves de lògica (node --test)
 tools/build.mjs        Compila dist/index.html
 tools/e2e.mjs          Prova al navegador (escriptori i mòbil) amb captures a e2e-shots/
@@ -81,3 +88,8 @@ per recuperar-lo: `git clone misteris-maresme.bundle misteris-maresme`.
 15. L'oxigen baixa, avisa al 30 % i, a zero, el bus puja sol fins a la barca sense perdre res.
 16. Escanejar una espècie nova l'afegeix a l'Enciclopèdia (C) i es desa; recollir una mostra la porta a la bodega en tornar a la barca.
 17. Les mostres no es venen a la llotja; es lliuren a Mataró. L'equip de busseig es compra a la drassana del port que toca.
+18. El sonar (N / botó) revela els jaciments a 150 m; sense revelar, no s'hi busseja.
+19. Escanejar elements d'un derelicte els afegeix a l'inventari; les peces es recullen un cop i es lliuren al Port Balís (no es venen).
+20. A l'enfilació Far–Torretes apareix el bergantí amagat.
+21. El Quadern només confirma un trio amb les tres deduccions correctes; «Validar trio» i «Tornar» sempre visibles (també en mòbil).
+22. El temporal es veu (onades, cel, aigua tèrbola) i s'acaba sol; el quadern complet activa els diàlegs finals i es desa.

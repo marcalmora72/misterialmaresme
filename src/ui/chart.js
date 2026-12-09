@@ -4,7 +4,9 @@
 
 import { LAYOUT, coastX } from '../core/worldLayout.js';
 import { PORTS, LANDMARKS, CALELLA } from '../data/ports.js';
-import { DIVE_ZONES } from '../data/marineLife.js';
+import { OPEN_ZONES } from '../data/marineLife.js';
+import { SITES } from '../data/archaeology.js';
+import { alignmentPoint } from '../core/logbook.js';
 import { fmtHour } from '../core/market.js';
 
 const X0 = -190;   // límit oest de la carta (terra)
@@ -48,7 +50,7 @@ function staticLayer() {
     out += `<path d="M${x - 12},${y}h24M${x},${y - 12}v24" stroke="#5a3a24" stroke-width="5" stroke-linecap="round"/>`;
   }
   // Zones d'immersió: bandera de busseig (vermella amb franja blanca)
-  for (const d of DIVE_ZONES) {
+  for (const d of OPEN_ZONES) {
     const x = px(d.x);
     const y = py(d.z);
     out += `<circle cx="${x}" cy="${y}" r="${d.radius * 1.4}" fill="rgba(63,166,216,.18)" stroke="#3fa6d8" stroke-width="3" stroke-dasharray="6 6"/>
@@ -90,6 +92,23 @@ export function chartSVG(state, boat) {
     dyn += `${sym}<text x="${x + 18}" y="${y - 30}" class="ch-small" fill="#4a2c16">${known ? l.name : '?'}</text>`;
   }
   dyn += `<text x="${px(coastX(CALELLA.z) - 40)}" y="${py(CALELLA.z) + 60}" class="ch-town" text-anchor="end">Calella</text>`;
+  // Fase 4: enfilació Far – Torretes (quan en tens la pista) i jaciments descoberts
+  const lb = state.logbook || { clues: [] };
+  if (lb.clues.includes('e_enfilacio') || lb.clues.includes('n_berganti')) {
+    const t = LANDMARKS.find((l) => l.id === 'torretes');
+    const e = alignmentPoint(330);
+    dyn += `<path d="M${px(t.x)},${py(t.z)} L${px(e.x)},${py(e.z)}" stroke="#c0392b" stroke-width="4" stroke-dasharray="14 10" opacity=".75"/>
+      <text x="${px(e.x) + 10}" y="${py(e.z) + 10}" class="ch-small" fill="#8a2a1e">enfilació</text>`;
+  }
+  const revealed = (state.archaeo && state.archaeo.revealed) || [];
+  for (const site of SITES) {
+    if (!revealed.includes(site.id)) continue;
+    const x = px(site.x);
+    const y = py(site.z);
+    dyn += `<g class="ch-site"><circle cx="${x}" cy="${y}" r="${site.radius * 1.4}" fill="rgba(226,160,58,.2)" stroke="#d2902a" stroke-width="3" stroke-dasharray="6 6"/>
+      <path d="M${x - 6},${y - 22} h12 v6 q14 6 14 22 q0 14 -20 22 q-20 -8 -20 -22 q0 -16 14 -22z" fill="#c8734a" stroke="#5a3418" stroke-width="3"/>
+      <text x="${x + 30}" y="${y + 6}" class="ch-small" fill="#5a3418">${site.name}</text></g>`;
+  }
   // Barca: fletxa en la direcció de la proa
   if (boat) {
     const ang = (Math.atan2(Math.cos(boat.heading), Math.sin(boat.heading) * SX) * 180) / Math.PI;
@@ -128,5 +147,6 @@ export function chartLegend(state) {
       <li><span class="k k-shoal"></span>Baix de sorra (poc calat)</li>
       <li><span class="k k-pos"></span>Posidònia protegida (no es pesca)</li>
       <li><span class="k k-dive"></span>Boia de busseig (zona d'immersió)</li>
+      <li><span class="k k-site"></span>Jaciment arqueològic (descobert amb el sonar)</li>
     </ul>`;
 }

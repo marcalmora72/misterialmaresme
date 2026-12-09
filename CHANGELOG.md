@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## v0.4.0 — Fase 4 (2026-12-09)
+- Sonar de la barca (Port Balís): detecta àmfores i derelictes al fons entre Vilassar i Arenys.
+- Arqueologia subaquàtica sense terror: camp d'àmfores Pascual 1, nau romana amb Dressel 1, llaüt de vela llatina i bergantí-goleta, amb inventari in situ i peces soltes per a l'Arqueòleg del Port Balís.
+- Enigma del nord: l'enfilació del Far de Calella amb Les Torretes revela un derelicte amagat.
+- Quadern de Bitàcora amb validació per trios (Ubicació, Evidència, Causa) i diari de pistes.
+- Temporals costaners suaus diaris: més onada, cel gris i aigua tèrbola sota la superfície.
+- Final: missatge al Quadern i diàlegs de reconeixement als ports. Inventari arqueològic a l'Enciclopèdia i jaciments a la carta.
+
 ## v0.3.0 — Fase 3 (2026-12-09)
 - Submarinisme en 3a persona a quatre zones senyalitzades: sorra de Premià, posidònia de Mataró, roca del Balís i blau d'Arenys.
 - Bus amb neoprè, ampolla, aletes i escàner; la barca i el suro es veuen a sobre.

@@ -49,13 +49,13 @@ export function mat(color, opts = {}) {
   return matCache.get(key);
 }
 
-function box(w, h, d, color, x = 0, y = 0, z = 0, opts) {
+export function box(w, h, d, color, x = 0, y = 0, z = 0, opts) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, opts));
   m.position.set(x, y, z);
   return m;
 }
 
-function cyl(rt, rb, h, color, seg = 8, opts) {
+export function cyl(rt, rb, h, color, seg = 8, opts) {
   return new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color, opts));
 }
 
@@ -881,6 +881,11 @@ function buildDiveBuoy() {
   g.add(flag);
   g.userData.parts = { flag };
   return g;
+}
+
+/** Afegeix un constructor de model des d'un altre mòdul (p. ex. world/archaeoModels.js). */
+export function registerBuilder(name, fn) {
+  builders[name] = fn;
 }
 
 const builders = {

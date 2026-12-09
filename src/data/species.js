@@ -181,11 +181,56 @@ export const SPECIES = {
     habitat: 'Roca i aigües obertes', shape: ['11', '11'], price: 16, weight: 0,
     colors: { body: '#5a8a8a', belly: '#9fc8c0', accent: '#2a4a4a' }, icon: 'net',
   },
+
+  // ---------- Peces arqueològiques (Fase 4): no es venen; es lliuren a l'Arqueòleg del Port Balís ----------
+  coll_pascual: {
+    id: 'coll_pascual', kind: 'artifact', name: "Coll d'àmfora Pascual 1", latin: 'Ceràmica laietana · s. I aC',
+    habitat: "Camp d'àmfores de Vilassar", shape: ['1', '1'], price: 20, weight: 0,
+    colors: { body: '#c8734a', belly: '#e0a27a', accent: '#8a4a2a' }, icon: 'neck',
+  },
+  tap_ceramica: {
+    id: 'tap_ceramica', kind: 'artifact', name: "Tap d'àmfora", latin: 'Disc de ceràmica · s. I aC',
+    habitat: "Camp d'àmfores de Vilassar", shape: ['1'], price: 12, weight: 0,
+    colors: { body: '#b8683e', belly: '#d89a6a', accent: '#7a3e22' }, icon: 'disc',
+  },
+  nansa_dressel: {
+    id: 'nansa_dressel', kind: 'artifact', name: "Nansa d'àmfora Dressel 1", latin: 'Ceràmica itàlica · s. I aC',
+    habitat: 'Nau romana de Caldes', shape: ['1', '1'], price: 20, weight: 0,
+    colors: { body: '#c98a5a', belly: '#e6b48a', accent: '#8a5434' }, icon: 'handle',
+  },
+  llantia: {
+    id: 'llantia', kind: 'artifact', name: "Llàntia d'oli", latin: 'Llum de bord romà · s. I aC',
+    habitat: 'Nau romana de Caldes', shape: ['1'], price: 18, weight: 0,
+    colors: { body: '#b87a4a', belly: '#d8a070', accent: '#6a3a1a' }, icon: 'lamp',
+  },
+  plat_vidrat: {
+    id: 'plat_vidrat', kind: 'artifact', name: 'Plat de ceràmica vidrada', latin: 'Vaixella de bord · s. XVIII',
+    habitat: "Llaüt de vela llatina d'Arenys", shape: ['11'], price: 15, weight: 0,
+    colors: { body: '#e8d8a8', belly: '#fff4d6', accent: '#3a6a9a' }, icon: 'plate',
+  },
+  escandall: {
+    id: 'escandall', kind: 'artifact', name: 'Escandall de plom', latin: 'Pes per sondar el fons · s. XVIII',
+    habitat: "Llaüt de vela llatina d'Arenys", shape: ['1'], price: 14, weight: 0,
+    colors: { body: '#8a9098', belly: '#b8bec6', accent: '#4a5058' }, icon: 'lead',
+  },
+  pipa_fang: {
+    id: 'pipa_fang', kind: 'artifact', name: 'Pipa de fang', latin: 'Objecte personal · s. XIX',
+    habitat: 'Bergantí-goleta de Calella', shape: ['1'], price: 12, weight: 0,
+    colors: { body: '#efe6d6', belly: '#fffaf0', accent: '#a8988a' }, icon: 'pipe',
+  },
+  ampolla_vidre: {
+    id: 'ampolla_vidre', kind: 'artifact', name: 'Ampolla de vidre bufat', latin: 'Vidre fosc · s. XIX',
+    habitat: 'Bergantí-goleta de Calella', shape: ['1', '1'], price: 16, weight: 0,
+    colors: { body: '#2f6a4a', belly: '#5a9a7a', accent: '#1a3a2a' }, icon: 'bottle',
+  },
 };
 
 export const MASNOU_POOL = ['juliola', 'oblada', 'moll', 'salpa', 'sard', 'pagell', 'orada'];
 
 export const isSample = (id) => SPECIES[id]?.kind === 'sample';
+export const isArtifact = (id) => SPECIES[id]?.kind === 'artifact';
+/** Només el peix es ven a les llotges (les mostres i les peces arqueològiques no). */
+export const isFish = (id) => !!SPECIES[id] && !SPECIES[id].kind;
 
 export function getSpecies(id) {
   return SPECIES[id] || null;

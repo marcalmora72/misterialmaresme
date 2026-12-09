@@ -1,5 +1,9 @@
 // Funció d'onades compartida entre la CPU (flotació de la barca) i la GPU (shader de l'aigua).
-// Mar mediterrani de dia: onades suaus i llargues, res de temporals (això arriba a la Fase 4).
+// Mar mediterrani de dia: onades suaus i llargues. Fase 4: els temporals suaus les fan créixer
+// amb SEA.gain (el mateix factor a la CPU i al shader, uniform `seaGain`).
+
+/** Estat del mar compartit: 1 = calma habitual; fins a ~1,9 amb temporal suau. */
+export const SEA = { gain: 1 };
 
 export const WAVES = [
   // [dirX, dirZ, amplitud, longitud d'ona, velocitat]
@@ -17,7 +21,7 @@ export function waveHeight(x, z, t, calm = 0) {
     const k = (Math.PI * 2) / len;
     h += amp * Math.sin(k * ((dx / l) * x + (dz / l) * z) + t * speed);
   }
-  return h * (1 - calm);
+  return h * (1 - calm) * SEA.gain;
 }
 
 /** Codi GLSL equivalent (s'injecta al shader). Ha de coincidir amb waveHeight(). */
@@ -27,9 +31,10 @@ export function wavesGLSL() {
     const k = (Math.PI * 2) / len;
     return `h += ${amp.toFixed(4)} * sin(${k.toFixed(5)} * (${(dx / l).toFixed(5)} * p.x + ${(dz / l).toFixed(5)} * p.y) + t * ${speed.toFixed(3)});`;
   }).join('\n  ');
-  return `float waveHeight(vec2 p, float t, float calm) {
+  return `uniform float seaGain;
+float waveHeight(vec2 p, float t, float calm) {
   float h = 0.0;
   ${terms}
-  return h * (1.0 - calm);
+  return h * (1.0 - calm) * seaGain;
 }`;
 }

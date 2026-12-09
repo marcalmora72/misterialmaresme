@@ -107,6 +107,37 @@ export const TUNING = {
       id: 'ampolla', name: "Ampolla d'oxigen avançada", port: 'arenys', cost: 160, requires: 'kit', oxygenSec: 105,
       text: "Immersions de 105 segons per inspeccionar els fons més llunyans d'Arenys.",
     },
+    // ---- Fase 4 ----
+    sonar: {
+      id: 'sonar', name: 'Sonar de la barca', port: 'balis', cost: 150,
+      text: 'Emet un senyal (tecla N o botó «Sonar») i detecta restes al fons a 150 m: àmfores i derelictes.',
+    },
+  },
+
+  // Sonar (Fase 4): el senyal s'expandeix des de la barca i revela els jaciments a l'abast.
+  sonar: {
+    range: 150,
+    cooldownSec: 3,
+    ringSec: 1.6,           // durada de l'anell visible
+  },
+
+  // Arqueologia i Quadern (Fase 4).
+  archaeo: {
+    featureReward: 5,       // beca per cada element inventariat per primer cop
+  },
+  logbook: {
+    trioReward: 40,         // recompensa per cada trio confirmat
+    alignToleranceDeg: 2,   // el Far ha de tapar Les Torretes (±2°)
+    revealRadius: 30,       // a l'enfilació, distància al bergantí per veure'l
+  },
+
+  // Temporals costaners suaus (Fase 4): un per dia, a una hora que canvia. Mai boira de pànic.
+  weather: {
+    durationH: 1.5,         // hores de joc
+    rampH: 0.35,            // entrada i sortida graduals
+    waveGain: 0.6,          // onades fins a +60 % (temporal suau, no tempesta)
+    clarityDrop: 0.55,      // l'aigua perd fins al 55 % de claredat sota l'aigua
+    mataroRadius: 220,      // a prop de Mataró, el temporal ensenya l'aigua tèrbola de la platja
   },
 
   // Submarinisme (Fase 3). Sense morts: si s'acaba l'oxigen, pujada automàtica i segura.
