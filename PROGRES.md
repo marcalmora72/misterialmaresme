@@ -7,7 +7,7 @@
 - Fase 2: costa S→N amb 5 ports, Calella, Far i Torretes; rellotge solar i cicle de llum; descobriment de ports i fites (desat); avisos de calat i baixos; posidònia sense pesca; carta nàutica (M); port amb personatge, Llotja segons el mercat (cantada, moll, mercat, electrònica 16:00–18:30, Balís sense llotja), Drassana per port (motor al Balís), descansar i esperar.
 - Fase 3: quatre zones d'immersió, bus en 3a persona, oxigen amb pujada automàtica, escàner i Enciclopèdia (31 espècies), mostres per a la Biòloga de Mataró, equip a les drassanes, bonus per fondejar fora de la posidònia.
 - Fase 4: sonar, quatre jaciments (àmfores Pascual 1 i Dressel, tres derelictes), Arqueòleg al Port Balís, enigma Far–Torretes, Quadern de Bitàcora per trios, temporals suaus i diàlegs finals.
-- `npm test`: 57/57. `npm run e2e`: vegeu CHANGELOG (escriptori 1280×800 i mòbil 390×844) (escriptori 1280×800 i mòbil 390×844 tàctil).
+- `npm test`: 57/57. `npm run e2e`: 132/132 (escriptori 1280×800 i mòbil 390×844) (escriptori 1280×800 i mòbil 390×844 tàctil).
 
 ## A mig fer
 - Res de la Fase 4.
