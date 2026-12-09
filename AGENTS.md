@@ -40,6 +40,7 @@ src/
     archaeoModels.js   Models de les àmfores, derelictes, elements i peces (registerBuilder)
     underwater.js      Escena submarina (fons, roques, posidònia instanciada, raigs, criatures, mostres) i càmera del bus
   input/input.js       Teclat, ratolí, tocs i joystick virtual
+  audio/audio.js       So procedural (Web Audio): ambient, efectes amb nom (sfx), música generativa, botó i tecla V
   ui/                  Interfície (DOM)
     cargoView.js       Bodega tipus puzle (arrossegar amb ratolí o dit)
     screens.js         Pila de pantalles: Bodega, Port (personatge, Llotja segons el mercat, Drassana), Carta, Ajuda, menú

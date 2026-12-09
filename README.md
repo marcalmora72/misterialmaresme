@@ -36,4 +36,5 @@ Obre `dist/index.html` amb doble clic o publica'l a qualsevol servidor estàtic.
 | Enciclopèdia | `C` | Botó «Fauna» |
 | Sonar | `N` (quan el tinguis) | Botó «Sonar» |
 | Quadern de Bitàcora | `Q` | Botó «Quadern» |
+| So: tot · sense música · silenci | `V` o botó de l'altaveu | Botó de l'altaveu (menú, HUD i sota l'aigua) |
 | Validar trio · Tornar | Botons fixos al peu del Quadern · `Esc` | Botons fixos al peu del Quadern |

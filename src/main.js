@@ -21,8 +21,14 @@ import { createScreens } from './ui/screens.js';
 import { createDiveMode } from './diveMode.js';
 import { DIVE_ZONES, diveZoneAt } from './data/marineLife.js';
 import { createExpedition } from './expedition.js';
+import { createAudio } from './audio/audio.js';
 
 const $ = (id) => document.getElementById(id);
+
+// ---------- So (arrenca amb el primer gest; botons «So» al menú, al HUD i sota l'aigua) ----------
+const audio = createAudio();
+const sfx = (name, arg) => audio.play(name, arg);
+document.querySelectorAll('.sound-btn').forEach((b) => audio.bindButton(b));
 
 // ---------- Avisos ----------
 function toast(text, kind = '') {
@@ -31,6 +37,7 @@ function toast(text, kind = '') {
   t.className = `toast ${kind}`;
   t.textContent = text;
   box.appendChild(t);
+  audio.notify(kind);
   while (box.children.length > 3) box.firstChild.remove();
   // Els textos llargs (inventari arqueològic, pistes) es queden més estona
   setTimeout(() => t.remove(), Math.max(2800, Math.min(7000, text.length * 55)));
@@ -91,12 +98,12 @@ if (coarse) document.body.classList.add('touch');
 window.addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
 
 // ---------- Fase 4: sonar, jaciments, enfilació del nord i temporals ----------
-const expedition = createExpedition({ scene, game, boat, toast });
+const expedition = createExpedition({ scene, game, boat, toast, sfx });
 
 // ---------- Vistes de la bodega i pantalles ----------
 const cargoViews = {
-  sea: createCargoView({ game, toast }),
-  port: createCargoView({ game, toast }),
+  sea: createCargoView({ game, toast, sfx }),
+  port: createCargoView({ game, toast, sfx }),
 };
 $('screen-cargo').querySelector('[data-slot="cargo"]').appendChild(cargoViews.sea.el);
 $('screen-port').querySelector('[data-slot="cargo"]').appendChild(cargoViews.port.el);
@@ -108,17 +115,20 @@ const screens = createScreens({
   cargoViews,
   input,
   toast,
+  sfx,
   onUndock() {
     const h = dockedHarbor();
     game.setDocked(false);
     boat.setPose(h.mooring);
     rig.mode = 'follow';
+    sfx('undock');
     toast(game.state.time.hour >= TUNING.day.endHour
       ? 'Ja és el capvespre: navega amb calma o torna a amarrar per descansar.'
       : 'Bon vent! Surt per la bocana cap a mar obert.');
   },
   onRest() {
     boat.react('dock');
+    sfx('morning');
   },
   onClues: (ids) => expedition.notifyClues(ids),
   onOpenChange(top) {
@@ -129,7 +139,7 @@ const screens = createScreens({
 });
 
 // ---------- Submarinisme (Fase 3) ----------
-const diveMode = createDiveMode({ camera, game, input, screens, toast, onClues: (ids) => expedition.notifyClues(ids), stormNow: () => expedition.stormNow() });
+const diveMode = createDiveMode({ camera, game, input, screens, toast, sfx, onClues: (ids) => expedition.notifyClues(ids), stormNow: () => expedition.stormNow() });
 /** Zona d'immersió on es pot bussejar ara (aturat a prop de la boia), o null. */
 function diveZoneHere() {
   const b = boat.body;
@@ -149,10 +159,12 @@ async function startDive() {
   if (r.bonus) setTimeout(() => toast(`Fondeig respectuós fora de la posidònia: +${r.bonus} monedes de la Biòloga.`, 'good'), 1200);
   else if (r.onMeadow) setTimeout(() => toast("Has fondejat sobre la praderia: l'àncora en fa malbé les arrels. La propera vegada, fondeja a la sorra.", 'warn'), 1200);
   mode = 'dive';
+  sfx('diveIn');
   await diveMode.enter(zone, {
     taken: r.taken,
     onExit() {
       mode = 'play';
+      sfx('surface');
       boat.setPose(game.state.boat);
       rig.snap(boat.root.position, boat.body.heading);
       updateHudStatic();
@@ -234,15 +246,18 @@ function onFishAction() {
     if (why) { toast(why, 'warn'); return; }
     const motor = game.state.upgrades.motor ? TUNING.upgrades.motor.biteFactor : 1;
     fishing.cast(fishingPool(), motor);
+    sfx('cast');
     boat.setFishing('waiting');
     return;
   }
   const r = fishing.reel();
   boat.setFishing('idle');
+  if (r && !r.caught) sfx(r.early ? 'escape' : 'reel');
   if (r && r.caught) {
     const res = game.addCatch(r.caught);
     if (res.ok) {
       const sp = getSpecies(r.caught);
+      sfx('catch');
       toast(`Has pescat: ${sp.name}!`, 'good');
       boat.react('catch');
       bark();
@@ -267,6 +282,7 @@ const barkEl = $('bark');
 let barkTimer = 0;
 function bark() {
   barkTimer = 1.4;
+  setTimeout(() => sfx('bark'), 350);
   barkEl.hidden = false;
 }
 
@@ -286,6 +302,7 @@ function dock() {
   game.setDocked(true, h.id);
   boat.setPose(h.mooring);
   boat.react('dock');
+  sfx('dock');
   screens.open('port');
 }
 
@@ -473,6 +490,7 @@ function explore(dt, binfo) {
     if (game.state.discovered.includes(h.id)) continue;
     if (Math.hypot(b.x - h.mooring.x, b.z - h.mooring.z) < TUNING.discovery.portRadius) {
       const r = game.discover(h.id);
+      if (r.ok) sfx('discover');
       if (r.ok) toast(`Port descobert: ${h.name}! (${h.draft} de calat)`, 'good');
     }
   }
@@ -480,6 +498,7 @@ function explore(dt, binfo) {
     if (game.state.landmarks.includes(l.id)) continue;
     if (Math.hypot(b.x - l.x, b.z - l.z) < TUNING.discovery.landmarkRadius) {
       const r = game.discoverLandmark(l.id);
+      if (r.ok) sfx('discover');
       if (r.ok) toast(`Fita a la vista: ${l.name}. ${l.detail || ''}`.trim(), 'good');
       if (r.ok && r.clue) setTimeout(() => expedition.notifyClues([r.clue]), 1800);
     }
@@ -540,6 +559,7 @@ function frame() {
     diveMode.update(dt, t, !!screens.top);
     updateClock();
     if (diveMode.active) {
+      audio.update(dt, { scene: 'dive', storm: expedition.stormNow(), hour: game.state.time.hour });
       renderer.render(diveMode.scene, camera);
       requestAnimationFrame(frame);
       return;
@@ -561,8 +581,8 @@ function frame() {
       toast('Has recollit la línia en arrencar.');
     }
     const ev = fishing.update(dt);
-    if (ev === 'bite') { boat.setFishing('bite'); boat.react('bite'); }
-    if (ev === 'escaped') { boat.setFishing('idle'); toast('El peix s\'ha escapat. Torna-hi!'); }
+    if (ev === 'bite') { boat.setFishing('bite'); boat.react('bite'); sfx('bite'); }
+    if (ev === 'escaped') { boat.setFishing('idle'); sfx('escape'); toast('El peix s\'ha escapat. Torna-hi!'); }
   }
 
   // Càmera
@@ -572,6 +592,21 @@ function frame() {
   rig.update(dt, boat.root.position, boat.body.heading, showcase ? null : look);
 
   expedition.update(dt, t, playing);
+  {
+    // So ambient: mar, motor, gavines (més a prop dels ports) i vent del temporal
+    const b = boat.body;
+    const m = nearestHarbor(b.z).mooring;
+    const dPort = Math.hypot(b.x - m.x, b.z - m.z);
+    audio.update(dt, {
+      scene: mode === 'menu' ? 'menu' : game.state.docked ? 'dock' : 'sea',
+      speed: b.speed,
+      maxSpeed: b.tuning.maxSpeed,
+      quiet: !!game.state.upgrades.motor,
+      storm: expedition.storm,
+      portNear: Math.max(0, 1 - dPort / TUNING.audio.gullPortRadius),
+      hour: game.state.time.hour,
+    });
+  }
   const hour = game.state.time.hour;
   applyTimeOfDay(hour, { lights, scene });
   applyWeather(expedition.storm, { lights, scene });
@@ -644,4 +679,4 @@ updateHudStatic();
 requestAnimationFrame(frame);
 
 // Accés de depuració per a les proves automàtiques (no afecta el joc)
-window.__maresme = { game, boat, fishing, screens, TUNING, LAYOUT, input, hadSave, renderer, scene, PORTS, getPort, nearPort, applyUpgrades, diveMode, DIVE_ZONES, startDive, expedition, get mode() { return mode; } };
+window.__maresme = { audio, game, boat, fishing, screens, TUNING, LAYOUT, input, hadSave, renderer, scene, PORTS, getPort, nearPort, applyUpgrades, diveMode, DIVE_ZONES, startDive, expedition, get mode() { return mode; } };

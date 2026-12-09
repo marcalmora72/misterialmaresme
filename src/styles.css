@@ -410,3 +410,14 @@ kbd { display: inline-block; min-width: 1.7em; padding: 1px 6px; margin: 0 1px; 
   .lb-chosen { display: block; }
   #screen-logbook .save-chip { display: none; }
 }
+
+/* ---------- So ---------- */
+.sound-btn { appearance: none; border: 0; cursor: pointer; width: 48px; height: 48px; border-radius: 50%; padding: 0; position: relative; background: radial-gradient(circle at 50% 35%, #a77245, #6e4221); box-shadow: 0 3px 0 rgba(0,0,0,.28), inset 0 0 0 3px #c08d5a; color: #fff4dc; display: flex; align-items: center; justify-content: center; touch-action: manipulation; pointer-events: auto; flex: none; }
+.sound-btn svg { width: 26px; height: 26px; }
+.sound-btn:active { transform: translateY(2px); }
+.sound-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.sound-btn[data-mode="off"] { color: #f3c9a8; background: radial-gradient(circle at 50% 35%, #8f6a4c, #5a3a22); }
+.sound-btn .no-note { position: absolute; right: 7px; bottom: 7px; width: 12px; height: 12px; border-radius: 50%; background: #5a3a22; box-shadow: inset 0 0 0 2px #fff4dc; }
+.sound-btn .no-note::after { content: ''; position: absolute; left: 5px; top: 1px; width: 2px; height: 10px; background: #fff4dc; transform: rotate(45deg); }
+.menu-sound { position: absolute; top: calc(12px + var(--safe-t)); left: calc(12px + var(--safe-l)); z-index: 2; }
+.dive-sound { position: absolute; top: calc(12px + var(--safe-t)); left: calc(12px + var(--safe-l)); }

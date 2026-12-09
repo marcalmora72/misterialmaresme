@@ -41,6 +41,13 @@ Aventura de pesca i exploració en 3D a la costa del Maresme (Port Masnou → Ca
 - **Temporals costaners suaus:** un al dia d'1,5 h de joc (comença entre les 12:00 i les 15:00 segons el dia). Onades fins a +60 %, cel més gris, horitzó una mica més a prop i aigua tèrbola sota la superfície. Avís i consell de tornar a port; cap perill ni pèrdua.
 - **Tancament:** amb els tres trios, missatge final al Quadern i diàlegs de reconeixement a cada port (i a l'Arqueòleg). Es pot continuar jugant.
 
+## So (v0.5.0)
+- Tot procedural amb Web Audio (`src/audio/audio.js`), sense fitxers: l'HTML continua sent un sol fitxer. Arrenca amb el primer clic o tecla (regla dels mòbils) i s'atura si amagues la pestanya.
+- **Ambient:** mar amb vaivé d'onades, motor que puja de to amb la velocitat (el motor silenciós sona la meitat), gavines (més a prop dels ports i de dia), vent durant el temporal, i sota l'aigua rumor sord amb la respiració del regulador i bombolles.
+- **Efectes:** canya, picada (picarol), carret, captura, peix escapat, «guau» del gos, peces a la bodega, monedes, subhasta (cops de fusta que pugen a la cantada, bips que baixen a l'electrònica, martell en adjudicar), amarrar i desamarrar, millores, sonar amb eco, descobriments, pistes del Quadern, trio confirmat, oxigen baix, escàner, entrada i sortida de l'aigua, bon dia en descansar, clic de fusta als botons, i un so suau per als avisos bons i d'alerta.
+- **Música:** guitarra pinçada generativa en Re major (frases de 8 compassos amb silencis entre mig); sota l'aigua, acords lents i oberts.
+- **Control:** botó de l'altaveu (48 px) al menú, al HUD i sota l'aigua, o tecla `V`: Tot → Sense música → Silenci. Es desa al navegador. Volums a `TUNING.audio`.
+
 ## Ritme i economia (apartat 3.3)
 - Velocitat de creuer 10 m/s → 300–450 m en 30–45 s (distància entre ports de la Fase 2).
 - Primera bodega plena (5×4) ≈ 100 monedes (prova automàtica: mitjana 75–130).
@@ -61,3 +68,4 @@ Aventura de pesca i exploració en 3D a la costa del Maresme (Port Masnou → Ca
 - Ubicació i fondària de les quatre zones d'immersió (`DIVE_ZONES`).
 - Fase 4: sonar 150 monedes al Balís (l'especificació parla de ~220 per a «sonar / motor»); abast 150 m; Arqueòleg al Port Balís; ubicació dels quatre jaciments i noms dels derelictes (llaüt d'Arenys, nau de Caldes, bergantí de Calella); peces de 12 a 20 monedes; 40 per trio; temporal diari d'1,5 h; pistes falses del quadern; el bergantí a 200 m del far sobre l'enfilació.
 - Posidònia de Mataró com a zona sense pesca, però sí d'immersió.
+- So (v0.5.0): estil i volums de l'ambient, dels efectes i de la música; música activada per defecte.

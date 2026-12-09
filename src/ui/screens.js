@@ -295,6 +295,11 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
       auction.step += 1;
       if (auction.step > STEPS) { auction.step = 0; auction.idx += 1; }
       if (auction.idx >= auction.lots.length) finishAuction();
+      else if (animated) {
+        // Subhasta cantada: cops de fusta que pugen; electrònica: bips que baixen; cop de martell en adjudicar
+        if (auction.step === 0) sfx('gavel');
+        else sfx(kind === 'cantada' ? 'bidUp' : 'bidDown', auction.step);
+      }
       renderLlotja();
     }, animated ? 150 : 220);
     renderLlotja();
@@ -305,6 +310,7 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     auction.timer = null;
     auction.done = true;
     auction.idx = auction.lots.length;
+    sfx('gavel');
     toast(`Venut! +${auction.earned} monedes`, 'good');
   }
 
@@ -406,7 +412,7 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
         if (!ok) return;
         const r = game.buyUpgrade(id);
         if (!r.ok) { toast(r.reason, 'warn'); return; }
-        sfx('coin');
+        sfx('upgrade');
         const msg = {
           motor: 'Motor nou! Navegaràs més ràpid i en silenci.',
           kit: "Equip de busseig a punt! Busca una boia de busseig i prem Bussejar.",

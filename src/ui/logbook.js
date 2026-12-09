@@ -128,7 +128,7 @@ export function createLogbookView({ el, game, toast, sfx = () => {} }) {
       if (card) { card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake'); }
       return;
     }
-    sfx('coin');
+    sfx('fanfare');
     const m = MYSTERIES.find((x) => x.id === active);
     toast(`Trio confirmat: ${m.title}! +${r.reward} monedes`, 'good');
     if (r.complete) setTimeout(() => toast('Quadern complet! Visita els ports: tothom en parla.', 'good'), 1600);

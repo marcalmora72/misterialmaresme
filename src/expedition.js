@@ -137,6 +137,7 @@ export function createExpedition({ scene, game, boat, toast, sfx = () => {} }) {
     SEA.gain = 1 + TUNING.weather.waveGain * stormK;
     const on = stormK > 0.05;
     ui.stormChip.hidden = !on;
+    if (on && !stormOn) sfx('storm');
     if (on && !stormOn) toast("S'acosta un temporal suau: més onada i l'aigua es tornarà tèrbola. Bon moment per tornar a port.", 'warn');
     if (!on && stormOn) toast('El temporal ha passat: torna a fer bo i l\'aigua s\'aclareix.', 'good');
     stormOn = on;

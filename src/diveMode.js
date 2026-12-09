@@ -116,6 +116,7 @@ export function createDiveMode({ camera, game, input, screens, toast, sfx = () =
     const t = findScanTarget(d, f.x, f.z, world.targets());
     if (!t) { toast(dm.zone.kind === 'archaeo' ? "Apunta l'escàner cap a les restes o els animals (menys de 8 m)." : 'Apunta l\'escàner cap a un animal o planta a prop (menys de 8 m).'); return; }
     dm.scan = { target: t, t: 0 };
+    sfx('scan');
   }
 
   function facing() {
@@ -147,6 +148,7 @@ export function createDiveMode({ camera, game, input, screens, toast, sfx = () =
       const move = { x: f.x * mv.throttle + rx * mv.steer, z: f.z * mv.throttle + rz * mv.steer };
       const ev = stepDiver(d, move, input.getVertical(), dt, dm.stats, (x, z) => seabedY(dm.layout, x, z));
       for (const e of ev) {
+        if (e === 'warn' || e === 'empty') sfx('oxygen');
         if (e === 'warn') toast('Queda poc oxigen! Comença a pujar.', 'warn');
         if (e === 'empty') toast("S'ha acabat l'oxigen: pujada segura a la barca. No perds res!", 'warn');
         if (e === 'cold') toast(`Massa fred per baixar més de ${dm.stats.maxDepth} m: amb el neoprè (Mataró) arribaràs al fons.`, 'warn');

@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## v0.5.0 — So (2026-12-09)
+- So procedural amb Web Audio, sense fitxers externs: mar, motor, gavines, vent del temporal i ambient submarí amb respiració i bombolles.
+- Efectes per a la pesca, el gos, la bodega, la Llotja i les subhastes, la Drassana, el sonar, el busseig, el Quadern i els avisos.
+- Música suau de guitarra generativa (i acords lents sota l'aigua).
+- Botó d'altaveu (menú, HUD, busseig) i tecla V: Tot / Sense música / Silenci, desat al navegador.
+
 ## v0.4.0 — Fase 4 (2026-12-09)
 - Sonar de la barca (Port Balís): detecta àmfores i derelictes al fons entre Vilassar i Arenys.
 - Arqueologia subaquàtica sense terror: camp d'àmfores Pascual 1, nau romana amb Dressel 1, llaüt de vela llatina i bergantí-goleta, amb inventari in situ i peces soltes per a l'Arqueòleg del Port Balís.

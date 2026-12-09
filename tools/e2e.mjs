@@ -950,6 +950,44 @@ const inViewport = (r) => r && r.vis && r.x >= 0 && r.y >= 0 && r.x + r.w <= r.v
   await page.close();
 }
 
+// ======================= SO =======================
+{
+  const { page, errors } = await newPage({ width: 1280, height: 800, deviceScaleFactor: 1 });
+  await page.evaluate(() => localStorage.removeItem('misteris-maresme:audio:v1'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__maresme);
+  await sleep(600);
+  check('Botó de so visible al menú (≥ 48 px)', await page.evaluate(() => { const r = document.querySelector('#screen-menu .sound-btn').getBoundingClientRect(); return r.width >= 48 && r.height >= 48; }));
+  check('L\'àudio no arrenca sense cap gest', !(await page.evaluate(() => window.__maresme.audio.ready)));
+  await page.click('#screen-menu [data-act="play"]'); // primer gest: arrenca l'àudio
+  await page.waitForFunction(() => window.__maresme.audio.ready, { timeout: 8000 }).catch(() => {});
+  check('L\'àudio arrenca amb el primer clic', await page.evaluate(() => window.__maresme.audio.ready));
+  await sleep(1500);
+  const lvlSea = await page.evaluate(() => window.__maresme.audio.level());
+  check('Se sent el mar en navegar', lvlSea > 0.002, lvlSea.toFixed(4));
+  // Efectes: pescar (tirar la canya) i el clic dels botons
+  await page.evaluate(() => { const W = window.__maresme; W.audio.played.length = 0; W.boat.setPose({ x: 80, z: 40, heading: 0 }); W.boat.body.speed = 0; });
+  await page.keyboard.press('KeyF');
+  await sleep(300);
+  check('Tirar la canya fa so', (await page.evaluate(() => window.__maresme.audio.played)).includes('cast'));
+  await page.evaluate(() => window.__maresme.fishing.cancel());
+  // Botó del HUD i tecla V: tot → sense música → silenci, i es desa
+  await page.click('#hud .sound-btn');
+  check('El botó del HUD passa a «sense música»', (await page.evaluate(() => window.__maresme.audio.mode)) === 'sfx');
+  await page.keyboard.press('KeyV');
+  check('La tecla V passa a silenci', (await page.evaluate(() => window.__maresme.audio.mode)) === 'off');
+  await sleep(1200);
+  const lvlOff = await page.evaluate(() => window.__maresme.audio.level());
+  check('En silenci no sona res', lvlOff < 0.0005, lvlOff.toFixed(5));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__maresme);
+  check('La preferència de so sobreviu a la recàrrega', (await page.evaluate(() => window.__maresme.audio.mode)) === 'off');
+  await page.keyboard.press('KeyV');
+  check('V torna a activar el so', (await page.evaluate(() => window.__maresme.audio.mode)) === 'all');
+  check('Sense errors a la consola (so)', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
 await browser.close();
 server.close();
 const failed = results.filter((r) => !r.ok);

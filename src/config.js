@@ -184,4 +184,13 @@ export const TUNING = {
     startCoins: 20,
     // Primera venda a la subhasta cantada: ~100 monedes en 2–3 minuts (apartat 3.3).
   },
+
+  // So (Web Audio procedural). Volums de 0 a 1 per bus; el jugador tria Tot / Sense música / Silenci (tecla V).
+  audio: {
+    master: 0.8,
+    ambience: 0.55,  // mar, gavines, motor, vent, sota l'aigua
+    sfx: 0.8,        // efectes
+    music: 0.38,     // guitarra suau
+    gullPortRadius: 260, // a menys d'aquesta distància d'un port se senten més gavines
+  },
 };
