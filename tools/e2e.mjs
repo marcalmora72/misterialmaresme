@@ -1,4 +1,4 @@
-// Prova de punta a punta al navegador (Chrome sense finestra) de la Fase 1.
+// Prova de punta a punta al navegador (Chrome sense finestra) de les Fases 1 i 2.
 // Ús: npm run build && npm run e2e   (desa captures a e2e-shots/)
 
 import puppeteer from 'puppeteer-core';
@@ -28,6 +28,7 @@ const check = (name, ok, extra = '') => {
   results.push({ name, ok });
   console.log(`${ok ? '✔' : '✘'} ${name}${extra ? ` — ${extra}` : ''}`);
 };
+const TUNING_KEY = 'misteris-maresme:save:v1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function newPage(viewport) {
@@ -77,7 +78,8 @@ const inViewport = (r) => r && r.vis && r.x >= 0 && r.y >= 0 && r.x + r.w <= r.v
   await page.keyboard.up('KeyW');
   const b1 = await page.evaluate(() => ({ x: window.__maresme.boat.body.x, z: window.__maresme.boat.body.z, sp: window.__maresme.boat.body.speed, h: window.__maresme.boat.body.heading }));
   const moved = Math.hypot(b1.x - s0.boat.x, b1.z - s0.boat.z);
-  check('La barca es mou amb WASD', moved > 5, `${moved.toFixed(1)} m, rumb ${b1.h.toFixed(2)}`);
+  check('La barca es mou amb WASD', moved > 2.5, // swiftshader (CPU) fa pocs fotogrames per segon
+  `${moved.toFixed(1)} m, rumb ${b1.h.toFixed(2)}`);
   await page.screenshot({ path: path.join(shots, '02-navegant-escriptori.png') });
 
   // Arrossegar el ratolí mou la càmera
@@ -302,6 +304,183 @@ const inViewport = (r) => r && r.vis && r.x >= 0 && r.y >= 0 && r.x + r.w <= r.v
     .filter((r) => r.w < 48 || r.h < 48));
   check('Botons de les pantalles ≥ 48 px (mòbil)', smallScreens.length === 0, JSON.stringify(smallScreens));
   check('Sense errors a la consola (mòbil)', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// ======================= FASE 2: COSTA DEL MARESME =======================
+{
+  const { page, errors } = await newPage({ width: 1280, height: 800, deviceScaleFactor: 1 });
+  await page.evaluate(() => window.__maresme.game.newGame());
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__maresme);
+  await sleep(800);
+  const M = (fn, ...a) => page.evaluate(fn, ...a);
+  const teleport = (x, z, heading = Math.PI) => M((x, z, h) => window.__maresme.boat.setPose({ x, z, heading: h }), x, z, heading);
+  const dockAt = async (id, hour) => {
+    await M((id, hour) => {
+      const W = window.__maresme;
+      const h = W.LAYOUT.harbors.find((p) => p.id === id);
+      W.boat.setPose(h.mooring);
+      if (hour !== undefined) W.game.state.time.hour = hour;
+      W.input.emit('port');
+    }, id, hour);
+    await sleep(400);
+  };
+  const undock = async () => { await page.click('#screen-port [data-act="back"]'); await sleep(300); };
+  const toastsText = () => M(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | '));
+
+  await page.click('#screen-menu [data-act="play"]');
+  await sleep(500);
+  const clock0 = await M(() => document.querySelector('[data-ref="clock"]').textContent);
+  check('Rellotge solar al HUD', /^Dia 1 · 08:0\d$/.test(clock0), clock0);
+
+  // Navegar cap al nord fora del port: la barca avança i el rellotge corre
+  await teleport(40, -60, Math.PI);
+  const h0 = (await state(page)).time.hour;
+  await page.keyboard.down('KeyW');
+  await sleep(3500);
+  await page.keyboard.up('KeyW');
+  const z1 = await M(() => window.__maresme.boat.body.z);
+  const h1 = await M(() => window.__maresme.game.state.time.hour);
+  check('Navegar amb W porta la barca cap al nord', z1 < -62, `z = ${z1.toFixed(1)}`);
+  check('El rellotge avança mentre naveguem', h1 > h0, `${h0.toFixed(2)} → ${h1.toFixed(2)}`);
+
+  // Descobrir Premià en apropar-s'hi
+  await teleport(40, -330, Math.PI);
+  await sleep(700);
+  let st = await state(page);
+  check('Apropar-se a Premià el descobreix', st.discovered.includes('premia'), (await toastsText()));
+  const saved = await M((k) => (JSON.parse(localStorage.getItem(k) || 'null') || {}).state, TUNING_KEY);
+  check('Els ports descoberts es desen a localStorage', saved && saved.discovered.includes('premia'), saved && saved.discovered.join(','));
+
+  // Calat: un baix de sorra activa l'avís
+  await teleport(-12, -200, Math.PI);
+  await sleep(500);
+  // Llegim el text i l'avís alhora (la barca s'aparta sola del baix i el valor canvia)
+  const { warn, depthTxt } = await M(() => ({ warn: document.querySelector('.nav-chip.depth').classList.contains('warn'), depthTxt: document.querySelector('[data-ref="depth"]').textContent }));
+  check('Avís de poc calat sobre el baix de sorra', warn, depthTxt);
+
+  // Posidònia protegida: no es pot pescar
+  await teleport(72, -830, Math.PI);
+  await sleep(400);
+  await page.keyboard.press('KeyF');
+  await sleep(200);
+  const fishPh = await M(() => window.__maresme.fishing.phase);
+  check('A la posidònia no es pesca', fishPh === 'idle' && /posidònia/i.test(await toastsText()));
+
+  // Carta nàutica
+  await page.keyboard.press('KeyM');
+  await sleep(500);
+  const chartOpen = await M(() => !document.getElementById('screen-chart').hidden && !!document.querySelector('.chart-svg'));
+  check('M obre la carta nàutica', chartOpen);
+  st = await state(page);
+  const unknown = await M(() => document.querySelectorAll('.chart-list li.unknown').length);
+  check('La carta amaga els ports i fites no descoberts', unknown === (5 - st.discovered.length) + (2 - st.landmarks.length), `${unknown}`);
+  check('Botó Tornar visible a la carta', inViewport(await visibleRect(page, '#screen-chart [data-act="back"]')));
+  await page.screenshot({ path: path.join(shots, '20-carta.png') });
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  check('Esc tanca la carta', await M(() => document.getElementById('screen-chart').hidden));
+
+  // Mataró: la Biòloga
+  await dockAt('mataro');
+  const mataro = await M(() => ({ name: document.querySelector('[data-ref="portname"]').textContent, role: document.querySelector('.host-text b')?.textContent, portrait: !!document.querySelector('.portrait svg') }));
+  check('Port de Mataró amb la Biòloga', mataro.name === 'Port de Mataró' && /Biòloga/.test(mataro.role) && mataro.portrait, JSON.stringify(mataro));
+  await page.screenshot({ path: path.join(shots, '21-mataro.png') });
+  await undock();
+
+  // Arenys: llotja tancada al matí, esperar fins a les 16:00 i subhasta electrònica
+  await M(() => { const W = window.__maresme; W.game.addCatch('dentol'); W.game.autoPlacePending(W.game.state.pending[0].id); });
+  await dockAt('arenys', 11);
+  const closed = await M(() => !!document.querySelector('.market-closed') && !!document.querySelector('[data-act="wait"]'));
+  check("La Llotja d'Arenys és tancada al matí", closed);
+  await page.click('[data-act="wait"]');
+  await sleep(300);
+  check('Esperar fins a les 16:00', (await state(page)).time.hour === 16);
+  const coinsA = (await state(page)).coins;
+  await page.click('[data-act="sellAll"]');
+  await sleep(450);
+  const elec = await M(() => !!document.querySelector('.auction-stage.electronica .led'));
+  check('Subhasta electrònica a la baixa', elec);
+  await page.screenshot({ path: path.join(shots, '22-arenys-subhasta.png') });
+  const sAfter = await state(page);
+  check('La venda es desa de cop (abans de l\'animació)', sAfter.coins > coinsA && sAfter.cargo.items.length === 0, `${coinsA} → ${sAfter.coins}`);
+  // Amb un sol lot l'animació pot acabar abans del clic: premem «Saltar» només si encara hi és.
+  await M(() => document.querySelector('[data-act="skip"]')?.click());
+  await sleep(200);
+  check('Saltar mostra el resultat', await M(() => !!document.querySelector('[data-act="auctionDone"]')));
+  await page.click('[data-act="auctionDone"]');
+  await undock();
+
+  // Balís: sense llotja, motor silenciós
+  await M(() => { window.__maresme.game.state.coins = 400; });
+  await dockAt('balis', 16.5);
+  const balis = await M(() => document.querySelector('[data-slot="llotja"]').textContent);
+  check('Port Balís no té llotja', /port esportiu/.test(balis));
+  await page.click('[data-act="buyMotor"]');
+  await sleep(200);
+  await page.click('#modal [data-act="yes"]');
+  await sleep(300);
+  const motor = await M(() => ({ up: window.__maresme.game.state.upgrades.motor, v: window.__maresme.boat.body.tuning.maxSpeed }));
+  check('Comprar el motor silenciós al Balís', motor.up === true && motor.v > 10, JSON.stringify(motor));
+
+  // Descansar fins demà
+  await page.click('[data-slot="host"] [data-act="rest"]');
+  await sleep(200);
+  await page.click('#modal [data-act="yes"]');
+  await sleep(300);
+  st = await state(page);
+  check('Descansar passa al dia 2 a les 8:00', st.time.day === 2 && st.time.hour === 8, JSON.stringify(st.time));
+  await undock();
+
+  // Recarregar conserva ports, millores i dia
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__maresme);
+  st = await state(page);
+  check('Recarregar conserva ports, motor i dia', st.discovered.length >= 4 && st.upgrades.motor && st.time.day === 2, `${st.discovered.join(',')} · dia ${st.time.day}`);
+  await page.click('#screen-menu [data-act="play"]');
+  await sleep(400);
+
+  // Masnou: subhasta cantada
+  await M(() => { const W = window.__maresme; W.game.addCatch('orada'); W.game.autoPlacePending(W.game.state.pending[0].id); });
+  await dockAt('masnou', 10);
+  await page.click('[data-act="sellAll"]');
+  await sleep(450);
+  check('Subhasta cantada al Masnou', await M(() => !!document.querySelector('.auction-stage.cantada')));
+  await page.screenshot({ path: path.join(shots, '23-masnou-cantada.png') });
+  await undock();
+
+  // Calella: fites de navegació
+  await teleport(40, -1880, Math.PI);
+  await sleep(700);
+  st = await state(page);
+  check('El Far de Calella i Les Torretes es descobreixen', st.landmarks.includes('far') && st.landmarks.includes('torretes'), st.landmarks.join(','));
+  await page.screenshot({ path: path.join(shots, '24-calella.png') });
+  check('Sense errors a la consola (Fase 2)', errors.length === 0, errors.join(' | '));
+  await page.close();
+}
+
+// Fase 2 en mòbil: carta i port
+{
+  const { page, errors } = await newPage({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.evaluate(() => document.querySelector('#screen-menu [data-act="play"]').click());
+  await sleep(500);
+  const chartBtn = await visibleRect(page, '.round-btn[data-action="chart"]');
+  check('Botó Carta visible i ≥ 48 px (mòbil)', inViewport(chartBtn) && chartBtn.w >= 48 && chartBtn.h >= 48, JSON.stringify(chartBtn));
+  await page.evaluate(() => document.querySelector('.round-btn[data-action="chart"]').click());
+  await sleep(500);
+  check('Tornar visible a la carta (mòbil)', inViewport(await visibleRect(page, '#screen-chart [data-act="back"]')));
+  await page.screenshot({ path: path.join(shots, '25-carta-mobil.png') });
+  await page.evaluate(() => document.querySelector('#screen-chart [data-act="back"]').click());
+  await page.evaluate(() => { const W = window.__maresme; const h = W.LAYOUT.harbors.find((p) => p.id === 'arenys'); W.boat.setPose(h.mooring); W.input.emit('port'); });
+  await sleep(500);
+  await page.screenshot({ path: path.join(shots, '26-arenys-mobil.png') });
+  const small = await page.evaluate(() => [...document.querySelectorAll('#screen-port button')]
+    .filter((e) => e.offsetParent !== null)
+    .map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent.trim().slice(0, 20), w: r.width, h: r.height }; })
+    .filter((r) => r.w < 48 || r.h < 48));
+  check('Botons del port ≥ 48 px (mòbil, Fase 2)', small.length === 0, JSON.stringify(small));
+  check('Sense errors a la consola (mòbil, Fase 2)', errors.length === 0, errors.join(' | '));
   await page.close();
 }
 

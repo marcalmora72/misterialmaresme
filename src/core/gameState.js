@@ -1,19 +1,15 @@
 // Estat de la partida i totes les accions que el modifiquen.
 // Cada acció és transaccional: es calcula l'estat nou sobre una còpia, es valida i, només si
 // tot és correcte, es confirma i es desa de seguida a localStorage.
+// Fase 2: rellotge, ports descoberts, fites, millores de l'embarcació i mercats per port.
+// Les partides desades a la Fase 1 es converteixen soles (migrateState).
 
 import { TUNING } from '../config.js';
 import { getSpecies } from '../data/species.js';
-import { LAYOUT } from './worldLayout.js';
-import {
-  createGrid,
-  placeItem,
-  moveItem,
-  removeItem,
-  findFit,
-  resizeGrid,
-  isValidGrid,
-} from './cargoGrid.js';
+import { getPort, LANDMARKS } from '../data/ports.js';
+import { LAYOUT, getHarbor } from './worldLayout.js';
+import { createGrid, placeItem, moveItem, removeItem, findFit, resizeGrid, isValidGrid } from './cargoGrid.js';
+import { lotPrice, marketStatus } from './market.js';
 
 export function createInitialState() {
   const lvl = TUNING.cargo.levels[0];
@@ -25,10 +21,32 @@ export function createInitialState() {
     pending: [],
     boat: { x: st.x, z: st.z, heading: st.heading },
     docked: false,
+    dockedAt: null,
     seenHelp: false,
     nextId: 1,
     stats: { caught: 0, released: 0, sold: 0, earned: 0 },
+    time: { day: 1, hour: TUNING.day.startHour },
+    discovered: ['masnou'],
+    landmarks: [],
+    upgrades: { motor: false },
+    market: { day: 1, sold: {} },
   };
+}
+
+/** Completa una partida antiga (Fase 1) amb els camps nous, sense perdre res. */
+export function migrateState(s) {
+  if (!s || typeof s !== 'object') return s;
+  const d = createInitialState();
+  s.pending = Array.isArray(s.pending) ? s.pending : [];
+  s.time = s.time && Number.isFinite(s.time.hour) ? s.time : d.time;
+  s.discovered = Array.isArray(s.discovered) ? s.discovered : d.discovered;
+  if (!s.discovered.includes('masnou')) s.discovered.unshift('masnou');
+  s.landmarks = Array.isArray(s.landmarks) ? s.landmarks : [];
+  s.upgrades = { ...d.upgrades, ...(s.upgrades || {}) };
+  s.market = s.market && s.market.sold ? s.market : { day: s.time.day, sold: {} };
+  if (s.docked && !s.dockedAt) s.dockedAt = 'masnou';
+  if (!s.docked) s.dockedAt = null;
+  return s;
 }
 
 export function isValidState(s) {
@@ -40,6 +58,8 @@ export function isValidState(s) {
   // Totes les peces han de ser espècies conegudes (protegeix contra desats manipulats)
   if (![...s.cargo.items, ...s.pending].every((p) => p && getSpecies(p.speciesId))) return false;
   if (!s.boat || !Number.isFinite(s.boat.x) || !Number.isFinite(s.boat.z)) return false;
+  if (s.time && (!Number.isFinite(s.time.hour) || !Number.isInteger(s.time.day))) return false;
+  if (s.docked && s.dockedAt && !getPort(s.dockedAt)) return false;
   return true;
 }
 
@@ -73,6 +93,39 @@ export function createGame(saveSystem) {
     return id;
   }
 
+  function requireDocked(d, what) {
+    if (!d.docked || !d.dockedAt) throw new Error(`${what} només amb la barca amarrada a port`);
+    return getPort(d.dockedAt);
+  }
+
+  function resetMarketIfNewDay(d) {
+    if (d.market.day !== d.time.day) d.market = { day: d.time.day, sold: {} };
+  }
+
+  /** Ven una llista de peces al mercat del port on som. Retorna els lots amb el preu. */
+  function sellPieces(d, ids, rand) {
+    const port = requireDocked(d, 'Vendre');
+    const status = marketStatus(port, d.time.hour);
+    if (!status.open) throw new Error(status.reason);
+    resetMarketIfNewDay(d);
+    const lots = [];
+    let earned = 0;
+    for (const id of ids) {
+      const item = d.cargo.items.find((i) => i.id === id);
+      if (!item) throw new Error('Peça inexistent');
+      const n = d.market.sold[item.speciesId] || 0;
+      const price = lotPrice(item.speciesId, port, n, rand);
+      d.market.sold[item.speciesId] = n + 1;
+      d.cargo = removeItem(d.cargo, id);
+      earned += price;
+      lots.push({ id, speciesId: item.speciesId, price });
+    }
+    d.coins += earned;
+    d.stats.sold += lots.length;
+    d.stats.earned += earned;
+    return { earned, lots, port: port.id };
+  }
+
   return {
     get state() {
       return state;
@@ -83,11 +136,9 @@ export function createGame(saveSystem) {
     },
 
     load() {
-      const loaded = saveSystem.load(isValidState);
+      const loaded = saveSystem.load((s) => isValidState(migrateState(s)));
       if (loaded) {
-        state = loaded.state;
-        // Peces pendents de versions anteriors: assegurem el camp.
-        state.pending = state.pending || [];
+        state = migrateState(loaded.state);
         emit('load', true);
         return true;
       }
@@ -158,31 +209,22 @@ export function createGame(saveSystem) {
       });
     },
 
-    sellItem(id) {
-      return commit('sell', (d) => {
-        if (!d.docked) throw new Error('Només es pot vendre amarrat a port');
-        const item = d.cargo.items.find((i) => i.id === id);
-        if (!item) throw new Error('Peça inexistent');
-        const price = getSpecies(item.speciesId)?.price || 0;
-        d.cargo = removeItem(d.cargo, id);
-        d.coins += price;
-        d.stats.sold += 1;
-        d.stats.earned += price;
-        return { earned: price };
-      });
+    /** Preu orientatiu ara per una peça al port on som (sense la variació de la puja). */
+    quote(speciesId) {
+      const port = state.dockedAt && getPort(state.dockedAt);
+      if (!port || !port.market) return 0;
+      const sold = state.market.day === state.time.day ? state.market.sold[speciesId] || 0 : 0;
+      return lotPrice(speciesId, port, sold, () => 0.5);
     },
 
-    sellAll() {
+    sellItem(id, rand = Math.random) {
+      return commit('sell', (d) => sellPieces(d, [id], rand));
+    },
+
+    sellAll(rand = Math.random) {
       return commit('sellAll', (d) => {
-        if (!d.docked) throw new Error('Només es pot vendre amarrat a port');
         if (!d.cargo.items.length) throw new Error('La bodega és buida');
-        let earned = 0;
-        for (const item of d.cargo.items) earned += getSpecies(item.speciesId)?.price || 0;
-        d.stats.sold += d.cargo.items.length;
-        d.cargo = { ...d.cargo, items: [] };
-        d.coins += earned;
-        d.stats.earned += earned;
-        return { earned };
+        return sellPieces(d, d.cargo.items.map((i) => i.id), rand);
       });
     },
 
@@ -192,9 +234,10 @@ export function createGame(saveSystem) {
 
     buyCargoUpgrade() {
       return commit('upgrade', (d) => {
-        if (!d.docked) throw new Error('La drassana només obre amb la barca amarrada');
+        const port = requireDocked(d, 'La drassana obre');
         const next = TUNING.cargo.levels[d.cargoLevel + 1];
         if (!next) throw new Error('La bodega ja és al màxim');
+        if (next.port !== port.id) throw new Error(`Aquesta ampliació es fa a ${getPort(next.port).name}`);
         if (d.coins < next.cost) throw new Error('No tens prou monedes');
         d.coins -= next.cost;
         d.cargoLevel += 1;
@@ -203,17 +246,81 @@ export function createGame(saveSystem) {
       });
     },
 
-    setDocked(docked) {
+    buyUpgrade(id) {
+      return commit('upgradeBoat', (d) => {
+        const port = requireDocked(d, 'La drassana obre');
+        const up = TUNING.upgrades[id];
+        if (!up) throw new Error('Millora desconeguda');
+        if (d.upgrades[id]) throw new Error('Ja tens aquesta millora');
+        if (up.port !== port.id) throw new Error(`Aquesta millora es fa a ${getPort(up.port).name}`);
+        if (d.coins < up.cost) throw new Error('No tens prou monedes');
+        d.coins -= up.cost;
+        d.upgrades[id] = true;
+        return { upgrade: up };
+      });
+    },
+
+    setDocked(docked, portId = 'masnou') {
       return commit(docked ? 'dock' : 'undock', (d) => {
         d.docked = docked;
         if (docked) {
-          const m = LAYOUT.mooring;
+          const h = getHarbor(portId);
+          if (!h) throw new Error('Port desconegut');
+          d.dockedAt = portId;
+          const m = h.mooring;
           d.boat = { x: m.x, z: m.z, heading: m.heading };
+          if (!d.discovered.includes(portId)) d.discovered.push(portId);
+        } else {
+          d.dockedAt = null;
         }
       });
     },
 
-    /** Posició de la barca: es desa periòdicament i en tancar la pestanya. */
+    discover(portId) {
+      if (state.discovered.includes(portId)) return { ok: true, already: true };
+      return commit('discover', (d) => {
+        if (!getPort(portId)) throw new Error('Port desconegut');
+        d.discovered.push(portId);
+      });
+    },
+
+    discoverLandmark(id) {
+      if (state.landmarks.includes(id)) return { ok: true, already: true };
+      return commit('landmark', (d) => {
+        if (!LANDMARKS.some((l) => l.id === id)) throw new Error('Fita desconeguda');
+        d.landmarks.push(id);
+      });
+    },
+
+    /** El rellotge avança mentre naveguem (no es desa a cada fotograma: es desa amb la posició). */
+    tickTime(dtSec) {
+      const D = TUNING.day;
+      const hours = (dtSec / D.lengthSec) * (D.endHour - D.startHour);
+      state.time.hour = Math.min(D.endHour, state.time.hour + hours);
+    },
+
+    /** Esperar al moll fins a una hora (p. ex. l'obertura de la llotja d'Arenys a les 16:00). */
+    waitUntil(hour) {
+      return commit('wait', (d) => {
+        requireDocked(d, 'Esperar');
+        if (hour <= d.time.hour) throw new Error('Ja és aquesta hora');
+        d.time.hour = Math.min(TUNING.day.endHour, hour);
+      });
+    },
+
+    /** Descansar a port fins l'endemà a les 8:00. */
+    rest() {
+      return commit('rest', (d) => {
+        requireDocked(d, 'Descansar');
+        if (d.time.hour < TUNING.day.restFromHour) {
+          throw new Error(`Encara és d'hora: es pot descansar a partir de les ${TUNING.day.restFromHour}:00`);
+        }
+        d.time = { day: d.time.day + 1, hour: TUNING.day.startHour };
+        d.market = { day: d.time.day, sold: {} };
+      });
+    },
+
+    /** Posició de la barca i hora: es desen periòdicament i en tancar la pestanya. */
     saveBoatPose(x, z, heading) {
       return commit('pose', (d) => {
         d.boat = { x, z, heading };

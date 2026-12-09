@@ -2,7 +2,7 @@
 // Convenció: heading = angle al voltant de Y; el vector cap endavant és (sin h, cos h) en (x, z).
 
 import { waveHeight } from './waves.js';
-import { harborCalm, resolveCollisions } from './worldLayout.js';
+import { harborCalm, resolveCollisions, depthAt } from './worldLayout.js';
 
 export function createBoatBody(tuning, pose) {
   return {
@@ -66,6 +66,22 @@ export function stepBoat(b, input, dt, time) {
   b.x = res.x;
   b.z = res.z;
 
+  // Aigües somes (bancs de sorra, voltants dels esculls): la quilla frega el fons.
+  // No hi ha danys: la barca s'alenteix i el corrent l'empeny suaument cap a aigua més fonda.
+  const depth = depthAt(b.x, b.z);
+  let shallow = false;
+  if (depth < T.draft + 0.25) {
+    shallow = true;
+    const e = 2;
+    const gx = depthAt(b.x + e, b.z) - depthAt(b.x - e, b.z);
+    const gz = depthAt(b.x, b.z + e) - depthAt(b.x, b.z - e);
+    const gl = Math.hypot(gx, gz) || 1;
+    const push = (T.draft + 0.25 - depth) * 6 * dt;
+    b.x += (gx / gl) * push;
+    b.z += (gz / gl) * push;
+    b.speed *= 1 - Math.min(1, dt * 2.2);
+  }
+
   // Flotació: mostregem l'aigua a proa, popa, babord i estribord
   const calm = harborCalm(b.x, b.z);
   const fx = Math.sin(b.heading);
@@ -91,5 +107,5 @@ export function stepBoat(b, input, dt, time) {
   b.vRoll += (k * (targetRoll - b.roll) - c * b.vRoll) * dt;
   b.roll += b.vRoll * dt;
 
-  return { hit: res.hit && b.bumped === 0, calm };
+  return { hit: res.hit && b.bumped === 0, calm, depth, shallow };
 }

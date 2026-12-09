@@ -21,6 +21,7 @@ export const TUNING = {
     minTurnFactor: 0.35,   // capacitat de gir a velocitat zero (el timó necessita una mica de flux)
     turnSmoothing: 5,      // suavitat de la resposta del timó
     radius: 3.2,           // radi de col·lisió
+    draft: 1.1,            // calat de la barca (m): per sota d'això toca fons
     bounce: 0.25,          // quanta velocitat conserva en un topada suau
     bobSpring: 9,          // rigidesa de la flotació
     bobDamping: 4.5,
@@ -47,9 +48,8 @@ export const TUNING = {
   // Món de la Fase 1: només el Port Masnou i el seu tram de mar.
   // Eix: nord = -Z, la costa queda a l'oest (-X) i el mar obert a l'est (+X).
   world: {
-    coastX: -70,           // línia de platja aproximada
     seaLimitX: 340,        // més enllà, un corrent suau et retorna cap a la costa
-    northLimitZ: -380,     // la Fase 2 obrirà el tram nord
+    northLimitZ: -2150,    // passat Calella
     southLimitZ: 260,
   },
 
@@ -70,12 +70,45 @@ export const TUNING = {
   },
 
   // Bodega: nivells de la graella (es comença petita, com diu el Nivell 1).
+  // `port`: drassana on es pot comprar cada ampliació.
   cargo: {
     levels: [
-      { cols: 5, rows: 4, cost: 0, label: 'Bodega petita' },
-      { cols: 5, rows: 5, cost: 70, label: 'Bodega ampliada' },
-      { cols: 6, rows: 5, cost: 140, label: 'Bodega gran' },
+      { cols: 5, rows: 4, cost: 0, label: 'Bodega petita', port: 'masnou' },
+      { cols: 5, rows: 5, cost: 70, label: 'Bodega ampliada', port: 'masnou' },
+      { cols: 6, rows: 5, cost: 140, label: 'Bodega gran', port: 'premia' },
     ],
+  },
+
+  // Millores de l'embarcació (Fase 2). Les d'equip de busseig arriben a la Fase 3.
+  upgrades: {
+    motor: {
+      id: 'motor',
+      name: 'Motor silenciós',
+      port: 'balis',
+      cost: 220,
+      speedFactor: 1.25,   // +25 % de velocitat màxima
+      biteFactor: 0.7,     // els peixos piquen abans (fa menys soroll)
+      text: 'Més velocitat per arribar lluny i menys soroll: els peixos piquen abans.',
+    },
+  },
+
+  // Cicle dia / tarda (apartat 3.3: jornada de 3–4 minuts).
+  day: {
+    startHour: 8,
+    endHour: 20,          // a les 20:00 el rellotge s'atura al vespre daurat (mai es fa de nit)
+    lengthSec: 210,       // 12 h de joc en 3,5 minuts reals → ~17,5 s per hora
+    restFromHour: 14,     // a partir d'aquesta hora es pot descansar a port fins l'endemà
+  },
+
+  market: {
+    saturationStep: 0.08, // cada peix de la mateixa espècie venut el mateix dia baixa el preu un 8 %
+    saturationMin: 0.6,
+    jitter: 0.12,         // variació de la puja (±12 %)
+  },
+
+  discovery: {
+    portRadius: 170,      // distància per descobrir un port
+    landmarkRadius: 260,
   },
 
   economy: {

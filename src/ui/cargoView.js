@@ -162,7 +162,7 @@ export function createCargoView({ game, toast, sfx = () => {} }) {
         <div class="btn-row">
           <button class="btn" data-act="rotate">Girar</button>
           ${mode === 'port'
-            ? `<button class="btn btn-primary" data-act="sell">Vendre (${sp.price})</button>`
+            ? (game.quote(sp.id) ? `<button class="btn btn-primary" data-act="sell">Vendre (~${game.quote(sp.id)})</button>` : '')
             : '<button class="btn btn-soft" data-act="release">Alliberar</button>'}
         </div>`;
       selectedBox.querySelector('[data-act="rotate"]').onclick = () => rotateSelected(found.piece.id);

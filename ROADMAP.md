@@ -1,10 +1,12 @@
 # ROADMAP
 
 1. ~~Fase 1 — Nucli 3D, barca i gos, controls duals, bodega, port/drassana, ajuda, localStorage~~ ✔
-2. Fase 2 — Cinc ports + Calella, calats reals, rellotge solar, subhasta cantada (Masnou) i electrònica de les 16:00 (Arenys), minimapa.
+2. ~~Fase 2 — Cinc ports + Calella, calats reals, rellotge solar, subhasta cantada (Masnou) i electrònica de les 16:00 (Arenys), carta nàutica~~ ✔
 3. Fase 3 — Submarinisme en 3a persona, oxigen, posidònia, escàner, catàleg d'espècies.
 4. Fase 4 — Quadern per trios, àmfores i derelictes, Far de Calella i Les Torretes, temporals suaus.
 
 ## Suggeriments (no demanats, per decidir)
 - So ambiental suau (onades, gavines, el gos).
 - Moure peces de la bodega amb el teclat (accessibilitat).
+- Un «diari del dia» en descansar (captures i monedes de la jornada).
+- Barques de la flota d'Arenys entrant a port a les 16:00, seguides de gavines.

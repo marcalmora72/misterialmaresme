@@ -18,19 +18,23 @@ src/
     saveSystem.js      localStorage amb còpia de seguretat i mode sense desat
     boatPhysics.js     Física suau de la barca i flotació
     waves.js           Onades (la mateixa funció a la CPU i al shader)
-    worldLayout.js     Port Masnou: dics, pantalans, amarrador, esculls, col·lisions
+    worldLayout.js     Costa S→N: 5 dàrsenes (plantilla del Masnou), esculls, baixos, posidònia, fondària, col·lisions
+    market.js          Mercats de cada port: horaris, preus i saturació
     fishing.js         Pesca amb canya bàsica
-  data/species.js      Espècies reals del Masnou (forma a la bodega, preu, colors)
+  data/species.js      Espècies reals (forma a la bodega, preu, colors)
+  data/ports.js        Els cinc ports reals, personatges, Calella, Far i Torretes
   world/               Renderitzat 3D
     models.js          BIBLIOTECA DE MODELS low-poly per codi + ganxo per a .glb
-    environment.js     Cel, llums i shader de l'aigua
-    port.js            Port Masnou, poble, turons, gavines, núvols
+    environment.js     Cel, cicle de llum (8–20 h) i shader de l'aigua (calma a les dàrsenes, baixos, posidònia)
+    coast.js           Costa 3D: ports per estil, pobles, Calella, far, torretes; decorat fusionat per trams
     boat.js            Barca del jugador, gos, estela i suro
     cameraRig.js       Càmera en 3a persona
   input/input.js       Teclat, ratolí, tocs i joystick virtual
   ui/                  Interfície (DOM)
     cargoView.js       Bodega tipus puzle (arrossegar amb ratolí o dit)
-    screens.js         Pila de pantalles: Bodega, Port (Llotja/Drassana), Ajuda, menú
+    screens.js         Pila de pantalles: Bodega, Port (personatge, Llotja segons el mercat, Drassana), Carta, Ajuda, menú
+    chart.js           Carta nàutica SVG
+    portraits.js       Retrats SVG dels personatges dels ports
     fishArt.js         Il·lustracions SVG dels peixos
 tests/core.test.mjs    Proves de lògica (node --test)
 tools/build.mjs        Compila dist/index.html
@@ -62,6 +66,10 @@ per recuperar-lo: `git clone misteris-maresme.bundle misteris-maresme`.
 4. Arrossegar una peça la col·loca exactament als quadres; sobreposada es marca en vermell i no es col·loca.
 5. Girar (R / botó) i «Col·locar automàticament» funcionen.
 6. Amarrar obre el Port; Vendre i Ampliar la bodega funcionen i es desen.
-7. «Tornar» és visible i funciona a Bodega, Port i Ajuda (també en mòbil).
+7. «Tornar» és visible i funciona a Bodega, Port, Carta i Ajuda (també en mòbil).
 8. Recarregar la pàgina conserva monedes, bodega i millores.
 9. Tots els botons tàctils fan ≥ 48×48 px.
+10. Apropar-se a un port el descobreix i es desa; la carta (M) amaga el que no s'ha descobert.
+11. El rellotge avança navegant; Arenys només ven de 16:00 a 18:30 («Esperar» fins a l'obertura); Balís no té llotja.
+12. Un baix de sorra marca «poc calat» i empeny suaument la barca; a la posidònia no es pot pescar.
+13. La venda es desa de cop abans de l'animació de la subhasta («Saltar» la tanca).

@@ -19,11 +19,12 @@ export function createFishing(tuning, pool, rand = Math.random) {
     phase: 'idle',
     timer: 0,
     speciesId: null,
-    cast() {
+    /** Tira la canya. `zonePool` = espècies del tram on som; `biteFactor` < 1 fa picar abans. */
+    cast(zonePool = pool, biteFactor = 1) {
       if (f.phase !== 'idle') return false;
       f.phase = 'waiting';
-      f.timer = tuning.biteMinSec + rand() * (tuning.biteMaxSec - tuning.biteMinSec);
-      f.speciesId = pickSpecies(pool, rand);
+      f.timer = (tuning.biteMinSec + rand() * (tuning.biteMaxSec - tuning.biteMinSec)) * biteFactor;
+      f.speciesId = pickSpecies(zonePool, rand);
       return true;
     },
     /** L'acció «Estirar». Retorna l'espècie si s'ha capturat, o null. */

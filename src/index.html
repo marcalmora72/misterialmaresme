@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Misteris del Maresme</title>
-<meta name="claude:search" content="Joc web 3D de pesca i exploració a la costa del Maresme. Navegues amb una barca de pesca i el teu gos des de Port Masnou, pesques espècies reals i les col·loques en una bodega tipus puzle. Estil low-poly lluminós i mediterrani, amb controls de teclat, ratolí i tàctils.">
+<meta name="claude:search" content="Joc web 3D de pesca i exploració a la costa del Maresme. Navegues amb una barca de pesca i el teu gos per la costa del Maresme, de Port Masnou a Calella, descobreixes els cinc ports, pesques espècies reals i les col·loques en una bodega tipus puzle. Estil low-poly lluminós i mediterrani, amb controls de teclat, ratolí i tàctils.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#4f9fd6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,8 +21,14 @@
   <div class="hud-tl">
     <div class="badge coins" title="Monedes"><span class="coin-ico"></span><b data-ref="coins">0</b></div>
     <div class="badge hold" title="Espai a la bodega"><span data-ref="hold">0/20</span></div>
+    <div class="badge clock" title="Rellotge solar"><span class="sun-ico"></span><span data-ref="clock">Dia 1 · 08:00</span></div>
+  </div>
+  <div class="hud-nav">
+    <div class="nav-chip depth" title="Fondària sota la barca"><span class="lbl">Fons</span> <b data-ref="depth">–</b></div>
+    <div class="nav-chip next" data-ref="next"></div>
   </div>
   <div class="hud-tr">
+    <button class="round-btn" data-action="chart" aria-label="Carta nàutica (M)"><span class="ico ico-chart"></span><span class="lbl">Carta</span></button>
     <button class="round-btn" data-action="cargo" aria-label="Bodega (B)"><span class="ico ico-barrel"></span><span class="lbl">Bodega</span></button>
     <button class="round-btn" data-action="help" aria-label="Com es juga (H)"><span class="ico ico-help"></span><span class="lbl">Ajuda</span></button>
   </div>
@@ -38,6 +44,7 @@
     <span><kbd>F</kbd> pescar</span>
     <span><kbd>E</kbd> amarrar</span>
     <span><kbd>B</kbd> bodega</span>
+    <span><kbd>M</kbd> carta</span>
     <span><kbd>H</kbd> ajuda</span>
   </div>
 </div>
@@ -70,11 +77,12 @@
   </footer>
 </section>
 
-<!-- Port Masnou: Llotja, Drassana i Bodega -->
-<section id="screen-port" class="screen panel-screen" hidden aria-label="Port Masnou">
+<!-- Port (qualsevol dels cinc): personatge, Llotja, Drassana i Bodega -->
+<section id="screen-port" class="screen panel-screen" hidden aria-label="Port">
   <div class="screen-scroll">
-    <h2 class="port-sign">Port Masnou</h2>
-    <p class="port-sub">1.058 amarratges · calat 5 m · eslora màx. 22 m</p>
+    <h2 class="port-sign" data-ref="portname">Port Masnou</h2>
+    <p class="port-sub" data-ref="portsub"></p>
+    <div class="host" data-slot="host"></div>
     <nav class="tabs" role="tablist">
       <button class="tab" data-tab="llotja" role="tab">Llotja</button>
       <button class="tab" data-tab="drassana" role="tab">Drassana</button>
@@ -102,6 +110,23 @@
   </footer>
 </section>
 
+<!-- Carta nàutica -->
+<section id="screen-chart" class="screen panel-screen" hidden aria-label="Carta nàutica">
+  <div class="screen-scroll">
+    <div class="wood-panel chart-panel">
+      <h2 class="panel-title">Carta nàutica del Maresme</h2>
+      <div class="parchment chart-layout">
+        <div class="chart-wrap" data-slot="chart"></div>
+        <div class="chart-legend" data-slot="legend"></div>
+      </div>
+    </div>
+  </div>
+  <footer class="screen-footer">
+    <span class="save-chip"><span class="tick"></span>Desat automàtic</span>
+    <button class="btn btn-back" data-act="back"><span class="ico ico-back"></span>Tornar</button>
+  </footer>
+</section>
+
 <!-- Ajuda: Com es juga -->
 <section id="screen-help" class="screen panel-screen help" hidden aria-label="Com es juga">
   <div class="screen-scroll">
@@ -118,14 +143,14 @@
             <div class="keys"><span class="ico ico-mouse"></span> arrossega · roda</div><p>Moure la càmera · zoom</p>
             <div class="keys"><kbd>F</kbd></div><p>Pescar i estirar quan pica</p>
             <div class="keys"><kbd>E</kbd></div><p>Amarrar a port (a prop i a poc a poc)</p>
-            <div class="keys"><kbd>B</kbd> · <kbd>H</kbd> · <kbd>Esc</kbd></div><p>Bodega · Ajuda · Tornar</p>
+            <div class="keys"><kbd>B</kbd> · <kbd>M</kbd> · <kbd>H</kbd> · <kbd>Esc</kbd></div><p>Bodega · Carta nàutica · Ajuda · Tornar</p>
             <div class="keys"><kbd>R</kbd> o clic dret</div><p>Girar una peça de la bodega</p>
           </div>
           <div class="ctrl-card">
             <h4>Mòbil</h4>
             <div class="keys"><span class="mini-joy"></span></div><p>Joystick a l'esquerra per navegar</p>
             <div class="keys"><span class="pill">Pescar</span></div><p>Botó gran a la dreta; torna'l a tocar quan pica</p>
-            <div class="keys"><span class="pill">Bodega</span> <span class="pill">Ajuda</span></div><p>A dalt a la dreta</p>
+            <div class="keys"><span class="pill">Carta</span> <span class="pill">Bodega</span> <span class="pill">Ajuda</span></div><p>A dalt a la dreta</p>
             <div class="keys">un dit · dos dits</div><p>Arrossega per girar la càmera · pessiga per fer zoom</p>
             <div class="keys">arrossega la peça</div><p>Col·loca-la a la bodega; botó «Girar» per girar-la</p>
           </div>
@@ -134,9 +159,11 @@
         <ol class="steps">
           <li><b>Surt a navegar.</b> Sortint de la bocana de Port Masnou, amb el teu gos a la proa. Vigila els esculls: una topada només et frena, mai et fa perdre res.</li>
           <li><b>Pesca i organitza la bodega.</b> Atura't fora del port i prem <b>Pescar</b>. Quan el suro s'enfonsi, <b>Estira!</b>. Col·loca cada peix a la graella perquè hi càpiga sense sobreposar-se.</li>
-          <li><b>Torna a port i ven.</b> Entra a poc a poc a la dàrsena i amarra. A la <b>Llotja</b> vens les captures.</li>
-          <li><b>Millora a la Drassana.</b> Amplia la bodega per portar més captures a cada sortida.</li>
-          <li class="soon"><b>Busseja, escaneja i resol el Quadern.</b> Els altres ports, el submarinisme i el Quadern de Bitàcora per trios arribaran en properes fases.</li>
+          <li><b>Torna a port i ven.</b> Entra a poc a poc a la dàrsena i amarra a l'anella groga. Cada port ven a la seva manera: subhasta cantada al Masnou, venda al moll a Premià, mercat a Mataró i subhasta electrònica a Arenys (de 16:00 a 18:30). El Port Balís és esportiu: no té llotja.</li>
+          <li><b>Navega cap al nord.</b> Obre la <b>Carta</b> (tecla <kbd>M</kbd>) per veure els ports descoberts, els esculls, els baixos de sorra i la posidònia protegida. Si el fons marca poc calat, gira cap a mar obert. Al final del Maresme t'esperen Calella, el seu far de 1859 i Les Torretes.</li>
+          <li><b>Millora a la Drassana.</b> Bodega més gran al Masnou i a Premià; motor silenciós al Port Balís.</li>
+          <li><b>Aprofita el dia.</b> El rellotge solar avança mentre navegues, de les 8:00 fins a la tarda daurada de les 20:00. A partir de les 14:00 pots descansar a qualsevol port fins l'endemà.</li>
+          <li class="soon"><b>Busseja, escaneja i resol el Quadern.</b> El submarinisme i el Quadern de Bitàcora per trios arribaran en properes fases.</li>
         </ol>
         <p class="note">Tot es desa automàticament en aquest navegador després de cada acció.</p>
       </div>

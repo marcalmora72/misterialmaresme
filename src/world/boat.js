@@ -16,6 +16,11 @@ export function createPlayerBoat(scene, pose) {
   const dog = createModel('dog');
   parts.dogSpot.add(dog);
   const dp = dog.userData.parts;
+  // El patró, al timó darrere la cabina (Fase 2)
+  const captain = createModel('captain');
+  captain.position.set(0.45, 0.62, -1.75);
+  captain.scale.setScalar(0.92);
+  model.add(captain);
   scene.add(root);
 
   const body = createBoatBody(TUNING.boat, pose);

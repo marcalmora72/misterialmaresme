@@ -1,16 +1,18 @@
-// Misteris del Maresme — Fase 1: arrencada, bucle de joc i connexió entre mòduls.
+// Misteris del Maresme — Fases 1–2: arrencada, bucle de joc i connexió entre mòduls.
 
 import * as THREE from 'three';
 import { TUNING } from './config.js';
 import { MASNOU_POOL, getSpecies } from './data/species.js';
+import { PORTS, LANDMARKS, CALELLA, getPort } from './data/ports.js';
+import { fmtHour } from './core/market.js';
 import { createSaveSystem } from './core/saveSystem.js';
 import { createGame } from './core/gameState.js';
 import { createFishing } from './core/fishing.js';
 import { usedCells } from './core/cargoGrid.js';
 import { waveHeight } from './core/waves.js';
-import { LAYOUT, harborCalm, insideBasin } from './core/worldLayout.js';
-import { createSky, createLights, createWater, SKY } from './world/environment.js';
-import { buildPort } from './world/port.js';
+import { LAYOUT, harborCalm, insideBasin, inPosidonia, depthAt, hazardNear, getHarbor, nearestHarbor } from './core/worldLayout.js';
+import { createSky, createLights, createWater, applyTimeOfDay, SKY, SUN_DIR } from './world/environment.js';
+import { buildCoast } from './world/coast.js';
 import { createPlayerBoat } from './world/boat.js';
 import { createCameraRig } from './world/cameraRig.js';
 import { createInput } from './input/input.js';
@@ -45,16 +47,19 @@ scene.add(createSky());
 const lights = createLights(scene);
 const water = createWater();
 scene.add(water.mesh);
-const port = buildPort(scene);
+const coast = buildCoast(scene);
 
-// Anella que marca l'amarrador
-const dockRing = new THREE.Mesh(
-  new THREE.TorusGeometry(4.2, 0.22, 6, 32),
-  new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.8 }),
-);
-dockRing.rotation.x = -Math.PI / 2;
-dockRing.position.set(LAYOUT.mooring.x, 0.2, LAYOUT.mooring.z);
-scene.add(dockRing);
+// Anelles que marquen l'amarrador de cada port
+const ringGeo = new THREE.TorusGeometry(4.2, 0.22, 6, 32);
+const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.8 });
+const dockRings = LAYOUT.harbors.map((h) => {
+  const r = new THREE.Mesh(ringGeo, ringMat);
+  r.rotation.x = -Math.PI / 2;
+  r.position.set(h.mooring.x, 0.2, h.mooring.z);
+  r.userData.harbor = h;
+  scene.add(r);
+  return r;
+});
 
 // ---------- Estat de la partida ----------
 const saveSystem = createSaveSystem(TUNING.save);
@@ -62,6 +67,14 @@ const game = createGame(saveSystem);
 const hadSave = game.load();
 
 const boat = createPlayerBoat(scene, game.state.boat);
+// La millora del motor (Port Balís) s'aplica a la física sense tocar la configuració base.
+function applyUpgrades() {
+  const m = game.state.upgrades.motor ? TUNING.upgrades.motor : null;
+  boat.body.tuning = m ? { ...TUNING.boat, maxSpeed: TUNING.boat.maxSpeed * m.speedFactor } : TUNING.boat;
+}
+applyUpgrades();
+/** Port on som amarrats (o l'últim conegut) */
+const dockedHarbor = () => getHarbor(game.state.dockedAt || 'masnou');
 const rig = createCameraRig(camera);
 const input = createInput({ canvas, joystick: $('joystick') });
 const fishing = createFishing(TUNING.fishing, MASNOU_POOL);
@@ -82,17 +95,25 @@ $('screen-port').querySelector('[data-slot="cargo"]').appendChild(cargoViews.por
 let mode = 'menu'; // 'menu' | 'play'
 const screens = createScreens({
   game,
+  getBoat: () => boat.body,
   cargoViews,
   input,
   toast,
   onUndock() {
+    const h = dockedHarbor();
     game.setDocked(false);
-    boat.setPose(LAYOUT.mooring);
+    boat.setPose(h.mooring);
     rig.mode = 'follow';
-    toast('Bon vent! Surt per la bocana cap a mar obert.');
+    toast(game.state.time.hour >= TUNING.day.endHour
+      ? 'Ja és el capvespre: navega amb calma o torna a amarrar per descansar.'
+      : 'Bon vent! Surt per la bocana cap a mar obert.');
+  },
+  onRest() {
+    boat.react('dock');
   },
   onOpenChange(top) {
     $('hud').hidden = mode !== 'play' || top === 'menu';
+    document.body.classList.toggle('screen-open', !!top && top !== 'menu');
     if (top && top !== 'menu') stopFishing();
   },
 });
@@ -100,6 +121,9 @@ const screens = createScreens({
 // ---------- HUD ----------
 const hud = {
   coins: document.querySelector('[data-ref="coins"]'),
+  clock: document.querySelector('[data-ref="clock"]'),
+  depth: document.querySelector('[data-ref="depth"]'),
+  next: document.querySelector('[data-ref="next"]'),
   hold: document.querySelector('[data-ref="hold"]'),
   prompt: document.querySelector('[data-ref="prompt"]'),
   fishBtn: document.querySelector('.fish-btn'),
@@ -110,8 +134,20 @@ function updateHudStatic() {
   hud.coins.textContent = s.coins;
   hud.hold.textContent = `Bodega ${usedCells(s.cargo)}/${s.cargo.cols * s.cargo.rows}`;
 }
+let lastClockText = '';
+function updateClock() {
+  const s = game.state;
+  const txt = `Dia ${s.time.day} · ${fmtHour(s.time.hour)}`;
+  if (txt !== lastClockText) {
+    hud.clock.textContent = txt;
+    lastClockText = txt;
+    hud.clock.parentElement.classList.toggle('dusk', s.time.hour >= 18);
+  }
+}
 game.onChange(({ action, ok }) => {
   updateHudStatic();
+  updateClock();
+  if (ok && action === 'upgradeBoat') applyUpgrades();
   if (ok && action !== 'pose') flashSaved();
 });
 function flashSaved() {
@@ -134,11 +170,12 @@ function stopFishing() {
 }
 function fishingBlockReason() {
   const b = boat.body;
-  const m = LAYOUT.mooring;
+  const m = nearestHarbor(b.z).mooring;
   if (game.hasPending()) return 'pending';
   if (insideBasin(b.x, b.z) || Math.hypot(b.x - m.x, b.z - m.z) < TUNING.fishing.minDistanceFromMooring) {
     return 'Dins del port no es pesca. Surt per la bocana cap a mar obert.';
   }
+  if (inPosidonia(b.x, b.z)) return 'Praderia de posidònia protegida: aquí no es pesca. Allunya\'t de les boies verdes.';
   if (Math.abs(b.speed) > TUNING.fishing.maxSpeedToCast) return 'Atura la barca per tirar la canya.';
   return null;
 }
@@ -151,7 +188,8 @@ function onFishAction() {
       return;
     }
     if (why) { toast(why, 'warn'); return; }
-    fishing.cast();
+    const motor = game.state.upgrades.motor ? TUNING.upgrades.motor.biteFactor : 1;
+    fishing.cast(fishingPool(), motor);
     boat.setFishing('waiting');
     return;
   }
@@ -173,6 +211,13 @@ function onFishAction() {
   }
 }
 
+/** Espècies de la zona: cada tram de costa té les seves (Calella, al nord, les més valuoses). */
+function fishingPool() {
+  const b = boat.body;
+  if (b.z < CALELLA.z + 200) return CALELLA.pool;
+  return nearestHarbor(b.z).pool || MASNOU_POOL;
+}
+
 // Bombolla «Guau!» damunt del gos
 const barkEl = $('bark');
 let barkTimer = 0;
@@ -182,17 +227,20 @@ function bark() {
 }
 
 // ---------- Accions d'entrada ----------
+/** Port amb l'amarrador a tocar (o null). */
 function nearPort() {
   const b = boat.body;
-  const m = LAYOUT.mooring;
-  return Math.hypot(b.x - m.x, b.z - m.z) < TUNING.port.dockRadius;
+  const h = nearestHarbor(b.z);
+  const m = h.mooring;
+  return Math.hypot(b.x - m.x, b.z - m.z) < TUNING.port.dockRadius ? h : null;
 }
 function dock() {
-  if (!nearPort()) { toast('Apropa\'t a l\'amarrador (l\'anella groga) dins del port.', 'warn'); return; }
+  const h = nearPort();
+  if (!h) { toast('Apropa\'t a l\'amarrador (l\'anella groga) dins d\'un port.', 'warn'); return; }
   if (Math.abs(boat.body.speed) > TUNING.port.maxDockSpeed) { toast('Massa ràpid! Redueix per amarrar.', 'warn'); return; }
   stopFishing();
-  game.setDocked(true);
-  boat.setPose(LAYOUT.mooring);
+  game.setDocked(true, h.id);
+  boat.setPose(h.mooring);
   boat.react('dock');
   screens.open('port');
 }
@@ -211,6 +259,11 @@ input.on((action) => {
   }
   if (mode !== 'play') return;
   if (action === 'help') { if (top === 'help') screens.back(); else screens.open('help'); return; }
+  if (action === 'chart') {
+    if (top === 'chart') screens.back();
+    else if (!top || top === 'cargo') screens.open('chart');
+    return;
+  }
   if (action === 'cargo') {
     if (top === 'cargo') screens.back();
     else if (!top) screens.open('cargo');
@@ -240,11 +293,10 @@ function startPlay() {
   rig.mode = 'follow';
   rig.snap(boat.body, boat.body.heading);
   updateHudStatic();
+  updateClock();
   if (game.state.docked) {
-    boat.setPose(LAYOUT.mooring);
+    boat.setPose(dockedHarbor().mooring);
     screens.open('port');
-  } else if (!game.state.stats.caught) {
-    toast('Surt de la dàrsena per la bocana, entre les boies verda i vermella.');
   }
 }
 playBtn.onclick = startPlay;
@@ -254,6 +306,8 @@ newBtn.onclick = async () => {
   if (!ok) return;
   game.newGame();
   boat.setPose(game.state.boat);
+  applyUpgrades();
+  updateClock();
   refreshMenu();
   toast('Partida nova preparada.');
 };
@@ -264,7 +318,8 @@ let lastSavedPose = '';
 function savePose(force = false) {
   if (game.state.docked) return;
   const b = boat.body;
-  const key = `${b.x.toFixed(1)},${b.z.toFixed(1)},${b.heading.toFixed(2)}`;
+  // L'hora també forma part de la clau: el rellotge es desa amb la posició.
+  const key = `${b.x.toFixed(1)},${b.z.toFixed(1)},${b.heading.toFixed(2)},${game.state.time.hour.toFixed(2)}`;
   if (!force && key === lastSavedPose) return;
   lastSavedPose = key;
   game.saveBoatPose(b.x, b.z, b.heading);
@@ -286,7 +341,7 @@ function softLimits(dt) {
   if (pushed) {
     b.speed *= 1 - Math.min(1, dt * 0.8);
     if (limitToastCooldown <= 0) {
-      toast('El corrent et torna suaument cap a la costa del Masnou.');
+      toast(b.z < W.northLimitZ + 5 ? 'Més enllà de Calella el corrent et torna suaument cap al Maresme.' : 'El corrent et torna suaument cap a la costa.');
       limitToastCooldown = 6;
     }
   }
@@ -299,16 +354,99 @@ function guideText() {
   const b = boat.body;
   if (fishing.phase === 'waiting') return { text: 'Esperant que piqui… Quan el suro s\'enfonsi, prem Estirar.', cls: '' };
   if (fishing.phase === 'bite') return { text: 'Pica! Estira ara!', cls: 'bite' };
-  if (s.stats.sold > 0) return null;
+  if (s.time.hour >= TUNING.day.endHour && !s.docked) return { text: 'Cau la tarda daurada. Amarra a qualsevol port i descansa fins demà.', cls: '' };
+  if (s.stats.sold > 0) {
+    if (s.discovered.length < 2 && !insideBasin(b.x, b.z)) return { text: 'Navega cap al nord (amunt a la Carta, tecla M) per descobrir Marina Port Premià.', cls: '' };
+    return null;
+  }
   const used = usedCells(s.cargo);
   const total = s.cargo.cols * s.cargo.rows;
-  if (used >= total * 0.6) return { text: 'Bodega gairebé plena! Torna a Port Masnou i amarra a l\'anella groga per vendre a la Llotja.', cls: '' };
+  if (used >= total * 0.6) return { text: 'Bodega gairebé plena! Torna a port i amarra a l\'anella groga per vendre a la Llotja.', cls: '' };
   if (insideBasin(b.x, b.z) && s.stats.caught === 0) return { text: 'Surt per la bocana (entre la boia verda i la vermella) cap a mar obert.', cls: '' };
   if (!insideBasin(b.x, b.z) && s.stats.caught < 2) {
+    if (inPosidonia(b.x, b.z)) return { text: 'Aquí hi ha posidònia protegida: allunya\'t de les boies verdes per pescar.', cls: '' };
     if (Math.abs(b.speed) > TUNING.fishing.maxSpeedToCast) return { text: 'Atura la barca fora del port i prem Pescar.', cls: '' };
     return { text: 'Prem Pescar per tirar la canya.', cls: '' };
   }
   return null;
+}
+
+// ---------- Rellotge solar ----------
+let duskToastShown = false;
+function tickClock(dt) {
+  const before = game.state.time.hour;
+  game.tickTime(dt);
+  const h = game.state.time.hour;
+  if (before < 16 && h >= 16 && game.state.discovered.includes('arenys')) {
+    toast('Són les 16:00: obre la subhasta electrònica de la Llotja d\'Arenys.', 'good');
+  }
+  if (h >= TUNING.day.endHour && !duskToastShown) {
+    duskToastShown = true;
+    toast('Tarda daurada! El dia de pesca s\'acaba: amarra i descansa fins demà.', 'good');
+  }
+  if (h < TUNING.day.endHour) duskToastShown = false;
+  updateClock();
+}
+
+// ---------- Exploració: ports, fites i calat ----------
+let exploreTimer = 0;
+let hazardCooldown = 0;
+let shallowCooldown = 0;
+function explore(dt, binfo) {
+  const b = boat.body;
+  hazardCooldown -= dt;
+  shallowCooldown -= dt;
+  if (binfo && binfo.shallow && shallowCooldown <= 0) {
+    toast(`Poc calat! La barca necessita ${String(TUNING.boat.draft).replace('.', ',')} m. Gira cap a mar obert.`, 'warn');
+    shallowCooldown = 5;
+  }
+  exploreTimer -= dt;
+  if (exploreTimer > 0) return;
+  exploreTimer = 0.25;
+  for (const h of LAYOUT.harbors) {
+    if (game.state.discovered.includes(h.id)) continue;
+    if (Math.hypot(b.x - h.mooring.x, b.z - h.mooring.z) < TUNING.discovery.portRadius) {
+      const r = game.discover(h.id);
+      if (r.ok) toast(`Port descobert: ${h.name}! (${h.draft} de calat)`, 'good');
+    }
+  }
+  for (const l of LANDMARKS) {
+    if (game.state.landmarks.includes(l.id)) continue;
+    if (Math.hypot(b.x - l.x, b.z - l.z) < TUNING.discovery.landmarkRadius) {
+      const r = game.discoverLandmark(l.id);
+      if (r.ok) toast(`Fita a la vista: ${l.name}. ${l.detail || ''}`.trim(), 'good');
+    }
+  }
+  const hz = hazardNear(b.x, b.z);
+  if (hz && hazardCooldown <= 0 && Math.abs(b.speed) > 1.5) {
+    toast(hz.kind === 'escull' ? `Compte: ${hz.name} a prop. Passa-hi pel costat de mar.` : `Compte: ${hz.name}. Aigua clara = poc fons.`, 'warn');
+    hazardCooldown = 7;
+  }
+}
+
+/** Indicador de fondària i del port següent cap al nord. */
+let navTimer = 0;
+function updateNav(dt) {
+  navTimer -= dt;
+  if (navTimer > 0) return;
+  navTimer = 0.2;
+  const b = boat.body;
+  const d = depthAt(b.x, b.z);
+  const shallow = d < TUNING.boat.draft + 1.2;
+  const dtxt = `${d >= 30 ? '30+' : d.toFixed(1).replace('.', ',')} m`;
+  if (hud.depth.textContent !== dtxt) hud.depth.textContent = dtxt;
+  hud.depth.parentElement.classList.toggle('warn', shallow);
+  const next = LAYOUT.harbors.find((h) => h.z < b.z - 60);
+  let ntxt;
+  if (next) {
+    const known = game.state.discovered.includes(next.id);
+    ntxt = `↑ ${known ? next.name : 'Port per descobrir'} · ${Math.round(Math.hypot(b.x - next.mooring.x, b.z - next.mooring.z))} m`;
+  } else if (b.z > CALELLA.z + 60) {
+    ntxt = `↑ Calella · ${Math.round(Math.abs(b.z - CALELLA.z))} m`;
+  } else {
+    ntxt = 'Calella · Far i Torretes';
+  }
+  if (hud.next.textContent !== ntxt) hud.next.textContent = ntxt;
 }
 
 // ---------- Bucle principal ----------
@@ -333,8 +471,12 @@ function frame() {
 
   const playing = mode === 'play' && !screens.top;
   const move = playing ? input.getMove() : { throttle: 0, steer: 0 };
-  boat.update(dt, t, move);
-  if (playing) softLimits(dt);
+  const binfo = boat.update(dt, t, move);
+  if (playing) {
+    softLimits(dt);
+    if (!game.state.docked) tickClock(dt);
+    explore(dt, binfo);
+  }
 
   // Pesca: si arrenques fort, es recull la línia
   if (fishing.phase !== 'idle') {
@@ -353,21 +495,30 @@ function frame() {
   rig.mode = showcase ? 'showcase' : 'follow';
   rig.update(dt, boat.root.position, boat.body.heading, showcase ? null : look);
 
+  const hour = game.state.time.hour;
+  applyTimeOfDay(hour, { lights, scene });
   water.update(t, camera.position);
-  port.update(t, (x, z) => waveHeight(x, z, t, harborCalm(x, z)));
-  lights.sun.position.copy(boat.root.position).add(new THREE.Vector3(110, 85, 50));
+  coast.update(t, (x, z) => waveHeight(x, z, t, harborCalm(x, z)), hour, camera.position);
+  lights.sun.position.copy(boat.root.position).addScaledVector(SUN_DIR, 160);
   lights.sun.target.position.copy(boat.root.position);
 
-  // Anella de l'amarrador
-  const mdist = Math.hypot(boat.body.x - LAYOUT.mooring.x, boat.body.z - LAYOUT.mooring.z);
-  dockRing.visible = mode === 'play' && !game.state.docked && mdist < 120;
-  dockRing.material.opacity = 0.55 + Math.sin(t * 3) * 0.25;
-  dockRing.position.y = 0.25 + Math.sin(t * 1.5) * 0.05;
+  // Anelles dels amarradors
+  for (const r of dockRings) {
+    const m = r.userData.harbor.mooring;
+    r.visible = mode === 'play' && !game.state.docked && Math.hypot(boat.body.x - m.x, boat.body.z - m.z) < 120;
+    r.position.y = 0.25 + Math.sin(t * 1.5) * 0.05;
+  }
+  ringMat.opacity = 0.55 + Math.sin(t * 3) * 0.25;
 
   // HUD
   if (mode === 'play') {
-    const near = nearPort() && !game.state.docked;
-    hud.portBtn.hidden = !near;
+    const nearH = game.state.docked ? null : nearPort();
+    hud.portBtn.hidden = !nearH;
+    if (nearH) {
+      const lbl = `Amarrar a ${nearH.name}`;
+      if (hud.portBtn.textContent !== lbl) hud.portBtn.textContent = lbl;
+    }
+    updateNav(dt);
     hud.portBtn.classList.toggle('disabled', Math.abs(boat.body.speed) > TUNING.port.maxDockSpeed);
     const fb = hud.fishBtn;
     const label = fishing.phase === 'idle' ? (game.hasPending() ? 'Bodega' : 'Pescar') : fishing.phase === 'bite' ? 'Estirar!' : 'Recollir';
@@ -412,4 +563,4 @@ updateHudStatic();
 requestAnimationFrame(frame);
 
 // Accés de depuració per a les proves automàtiques (no afecta el joc)
-window.__maresme = { game, boat, fishing, screens, TUNING, LAYOUT, input, hadSave };
+window.__maresme = { game, boat, fishing, screens, TUNING, LAYOUT, input, hadSave, renderer, scene, PORTS, getPort, nearPort, applyUpgrades };

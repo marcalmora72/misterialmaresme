@@ -11,6 +11,7 @@ const KEY_ACTIONS = {
   F1: 'help',
   Escape: 'back',
   KeyR: 'rotate',
+  KeyM: 'chart',
 };
 
 export function createInput({ canvas, joystick }) {

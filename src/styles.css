@@ -225,3 +225,74 @@ kbd { display: inline-block; min-width: 1.7em; padding: 1px 6px; margin: 0 1px; 
   .action-btn.bite { animation: none; }
   .toast { animation: none; }
 }
+
+/* ---------- Fase 2: rellotge, navegació, carta i ports ---------- */
+.ico-chart { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zm6 0v14l6 2V7z'/%3E%3C/svg%3E"); }
+.badge.clock { font-size: 15px; padding-left: 10px; transition: background .6s; }
+.badge.clock.dusk { background: linear-gradient(#c97b3c, #9a5226); }
+.sun-ico { width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle, #ffe07a 45%, #ffb347 46%, #ffb347 60%, transparent 62%); }
+.hud-nav { position: absolute; left: calc(12px + var(--safe-l)); top: calc(150px + var(--safe-t)); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; pointer-events: none; }
+.nav-chip { padding: 5px 12px; border-radius: 14px; background: rgba(246, 234, 208, .92); color: var(--ink); font: 800 14px/1.2 'Nunito', sans-serif; box-shadow: 0 2px 0 rgba(0,0,0,.18); }
+.nav-chip .lbl { color: var(--ink-soft); font-weight: 700; }
+.nav-chip.depth.warn { background: #ffd9b0; box-shadow: 0 0 0 3px #e8893a; }
+.nav-chip:empty { display: none; }
+.hud-tr { flex-wrap: wrap; justify-content: flex-end; }
+
+.host-card { max-width: 1100px; margin: 0 auto 14px; display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 16px; background: rgba(255, 248, 230, .96); box-shadow: 0 4px 0 rgba(0,0,0,.18), inset 0 0 0 3px #d8c39a; }
+.portrait { width: 84px; height: 84px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 4px #b88752; }
+.portrait svg { width: 100%; height: 100%; display: block; }
+.host-text b { font: 400 20px/1.2 'Bree Serif', Georgia, serif; color: var(--wood-dark); }
+.host-line { margin: 4px 0; font-weight: 800; }
+.host-id { margin: 0; font-size: 14px; color: var(--ink-soft); }
+.host-side { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.clock-chip { text-align: center; padding: 6px 10px; border-radius: 12px; background: #e8f2f6; font-weight: 800; }
+.clock-chip.dusk { background: #ffe1bd; }
+@media (max-width: 700px) {
+  .host-card { grid-template-columns: 64px minmax(0, 1fr); }
+  .portrait { width: 64px; height: 64px; }
+  .host-side { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
+  .host-side > * { flex: 1 1 auto; }
+}
+
+.market-intro { font-size: 15px; color: var(--ink-soft); }
+.market-closed { padding: 8px 12px; border-radius: 10px; background: #fff0d6; box-shadow: inset 0 0 0 2px #f2b56b; font-weight: 800; }
+.auction-stage { margin: 4px 0 12px; padding: 14px; border-radius: 14px; text-align: center; }
+.auction-stage .lot { font: 400 22px/1.2 'Bree Serif', Georgia, serif; }
+.auction-stage.cantada { background: #fff2cf; box-shadow: inset 0 0 0 3px #f2b56b; }
+.auction-stage.cantada .call { font-size: 22px; font-weight: 800; margin-top: 6px; }
+.auction-stage.cantada .call b { font-size: 34px; color: var(--accent-dark); }
+.auction-stage.electronica { background: #1f3b44; color: #c9f7e0; box-shadow: inset 0 0 0 4px #4a7a86; }
+.auction-stage.electronica .led { font: 800 56px/1 'Courier New', monospace; color: #7dffb0; letter-spacing: 6px; text-shadow: 0 0 10px rgba(125, 255, 176, .6); }
+.auction-stage.electronica .led-sub { font-weight: 800; letter-spacing: 3px; }
+.auction-stage.simple { background: #eaf4f1; }
+.receipt li { animation: toastIn .2s ease; }
+
+.chart-panel { max-width: 1100px; }
+.chart-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 340px); gap: 16px; align-items: start; }
+.chart-wrap { max-height: calc(100vh - 210px); overflow: auto; border-radius: 10px; box-shadow: inset 0 0 0 3px #cdb282; display: flex; justify-content: center; background: #bfe6ee; }
+.chart-svg { height: calc(100vh - 220px); min-height: 520px; width: auto; display: block; }
+.chart-svg .ch-label { font: 400 38px 'Bree Serif', Georgia, serif; fill: #4a2c16; }
+.chart-svg .ch-small { font: 800 30px 'Nunito', sans-serif; }
+.chart-svg .ch-town { font: 400 44px 'Bree Serif', Georgia, serif; fill: #6b4a2c; }
+.chart-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.chart-list li { padding: 8px 10px; margin-bottom: 6px; border-radius: 10px; background: #fff8e6; box-shadow: inset 0 0 0 2px var(--parch-dark); }
+.chart-list li b { display: block; }
+.chart-list li span { display: block; font-size: 14px; color: var(--ink-soft); }
+.chart-list li.unknown { opacity: .65; }
+.chart-keys { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.chart-keys .k { display: inline-block; width: 18px; height: 18px; margin-right: 8px; vertical-align: middle; border-radius: 50%; }
+.k-boat { background: #ffb02e; box-shadow: 0 0 0 2px #5a3418; }
+.k-rock { background: linear-gradient(#5a3a24, #5a3a24) center/100% 4px no-repeat, linear-gradient(#5a3a24, #5a3a24) center/4px 100% no-repeat; border-radius: 0 !important; }
+.k-shoal { background: rgba(240,220,150,.8); box-shadow: inset 0 0 0 2px #d2a94a; }
+.k-pos { background: rgba(70,160,120,.45); box-shadow: inset 0 0 0 2px #3f9a6e; }
+@media (max-width: 760px) {
+  .chart-layout { grid-template-columns: minmax(0, 1fr); }
+  .chart-wrap { max-height: 62vh; }
+  .chart-svg { height: auto; width: 100%; min-height: 0; }
+}
+/* Amb una pantalla oberta, els avisos baixen per no tapar el rètol del port */
+.screen-open .toasts { top: auto; bottom: calc(92px + var(--safe-b)); }
+/* En pantalles estretes la guia baixa per sota de les fitxes de navegació (sense tapar-les) */
+@media (max-width: 600px) {
+  .hud-prompt { top: calc(236px + var(--safe-t)); }
+}

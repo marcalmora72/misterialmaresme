@@ -6,7 +6,10 @@ import {
 import { createSaveSystem } from '../src/core/saveSystem.js';
 import { createGame, createInitialState } from '../src/core/gameState.js';
 import { createBoatBody, stepBoat } from '../src/core/boatPhysics.js';
-import { resolveCollisions, LAYOUT } from '../src/core/worldLayout.js';
+import { resolveCollisions, LAYOUT, depthAt, coastX, terrainHeight, harborCalm, basinAt } from '../src/core/worldLayout.js';
+import { PORTS, LANDMARKS, getPort } from '../src/data/ports.js';
+import { marketStatus, lotPrice } from '../src/core/market.js';
+import { migrateState } from '../src/core/gameState.js';
 import { createFishing, pickSpecies } from '../src/core/fishing.js';
 import { SPECIES, MASNOU_POOL } from '../src/data/species.js';
 import { TUNING } from '../src/config.js';
@@ -141,11 +144,12 @@ test('vendre i millorar la bodega només amb la barca amarrada', () => {
   game.autoPlacePending(a.piece.id);
   assert.equal(game.sellAll().ok, false);
   assert.equal(game.buyCargoUpgrade().ok, false);
-  game.setDocked(true);
+  game.setDocked(true, 'masnou');
   const coins0 = game.state.coins;
   const sold = game.sellAll();
   assert.ok(sold.ok);
-  assert.equal(game.state.coins, coins0 + SPECIES.orada.price);
+  assert.equal(game.state.coins, coins0 + sold.earned);
+  assert.ok(sold.earned >= SPECIES.orada.price * 0.9);
   // Encara no n'hi ha prou per ampliar
   assert.equal(game.buyCargoUpgrade().ok, false);
   game.state.coins; // lectura
@@ -217,14 +221,14 @@ test('la barca arriba a velocitat de creuer i recorre 300–450 m en 30–45 s',
 test('la barca no travessa el dic ni la platja', () => {
   const b = createBoatBody(TUNING.boat, { x: 20, z: 0, heading: -Math.PI / 2 }); // cap a l'oest, contra el dic
   for (let i = 0; i < 60 * 20; i++) stepBoat(b, { throttle: 1, steer: 0 }, 1 / 60, i / 60);
-  assert.ok(b.x > LAYOUT.breakwaters[1].maxX, `x=${b.x}`);
+  assert.ok(b.x > LAYOUT.harbors[0].breakwaters[1].maxX, `x=${b.x}`);
   const r = resolveCollisions(-80, 0, 3);
   assert.ok(r.x >= LAYOUT.landX + 3 - 1e-9);
 });
 
 test('la barca surt de la dàrsena des del punt d\'inici', () => {
   // Comprova que el punt d'inici i l'amarrador no queden dins de cap obstacle
-  for (const p of [LAYOUT.start, LAYOUT.mooring]) {
+  for (const p of [LAYOUT.start, ...LAYOUT.harbors.map((h) => h.mooring)]) {
     const r = resolveCollisions(p.x, p.z, TUNING.boat.radius);
     assert.equal(r.hit, false, JSON.stringify(p));
   }
@@ -249,4 +253,148 @@ test('la pesca pica i es pot estirar; si no, el peix s\'escapa sense càstig', (
 test('estat inicial vàlid', () => {
   const s = createInitialState();
   assert.equal(isValidGrid(s.cargo), true);
+});
+
+
+// ---------- Fase 2: costa, ports, rellotge i mercats ----------
+test('el Port Masnou és idèntic al de la Fase 1', () => {
+  const m = LAYOUT.harbors[0];
+  assert.deepEqual(m.basin, { minX: -64, maxX: -14, minZ: -34, maxZ: 46 });
+  assert.deepEqual(m.mooring, { x: -55, z: 6, heading: Math.PI });
+  assert.equal(m.breakwaters[1].maxX, -6);
+});
+
+test('els ports van de sud a nord i estan a 30–45 s de navegació', () => {
+  const ids = PORTS.map((p) => p.id);
+  assert.deepEqual(ids, ['masnou', 'premia', 'mataro', 'balis', 'arenys']);
+  for (let i = 1; i < PORTS.length; i++) {
+    const dist = PORTS[i - 1].z - PORTS[i].z;
+    const secs = dist / TUNING.boat.maxSpeed;
+    assert.ok(dist > 0, 'ordre sud → nord');
+    assert.ok(secs >= 30 && secs <= 45, `${ids[i - 1]}→${ids[i]}: ${secs.toFixed(0)} s`);
+  }
+});
+
+test('calats reals dels ports (4–8 m) i aigües somes als bancs', () => {
+  for (const h of LAYOUT.harbors) {
+    const d = depthAt(h.mooring.x, h.mooring.z);
+    assert.ok(d >= 4 && d <= 8, `${h.id}: ${d}`);
+  }
+  for (const s of LAYOUT.shoals) assert.ok(depthAt(s.x, s.z) < TUNING.boat.draft, 'banc de sorra som');
+  assert.ok(depthAt(150, -500) > 10, 'mar endins és fondo');
+});
+
+test('cap dàrsena queda sobre un banc de sorra o un escull', () => {
+  for (const h of LAYOUT.harbors) {
+    for (const r of [...LAYOUT.rocks, ...LAYOUT.shoals]) {
+      assert.ok(Math.abs(r.z - h.z) > 90 || r.x > h.basin.maxX + 40, `${h.id} vs (${r.x},${r.z})`);
+    }
+  }
+});
+
+test('el Far de Calella i Les Torretes són a terra ferma i elevats', () => {
+  for (const l of LANDMARKS) {
+    assert.ok(l.x < coastX(l.z), `${l.id} a terra`);
+    assert.ok(terrainHeight(l.x, l.z) > 10, `${l.id} elevat`);
+  }
+});
+
+test('la barca es pot amarrar a cada port navegant des de mar obert (sense quedar encallada)', () => {
+  for (const h of LAYOUT.harbors) {
+    // Sortim de l'amarrador cap a la bocana i fora del port
+    const b = createBoatBody(TUNING.boat, h.mooring);
+    const exit = { x: h.basin.maxX - 6, z: h.basin.maxZ + 30 };
+    let t = 0;
+    for (; t < 60; t += 1 / 30) {
+      const tx = b.z < h.basin.maxZ - 4 ? h.basin.maxX - 12 : exit.x;
+      const tz = b.z < h.basin.maxZ - 4 ? h.basin.maxZ - 6 : exit.z;
+      const want = Math.atan2(tx - b.x, tz - b.z);
+      let diff = Math.atan2(Math.sin(want - b.heading), Math.cos(want - b.heading));
+      stepBoat(b, { throttle: 0.6, steer: -Math.sign(diff) * Math.min(1, Math.abs(diff) * 2) }, 1 / 30, t);
+      if (!basinAt(b.x, b.z) && b.z > h.basin.maxZ + 10) break;
+    }
+    assert.ok(b.z > h.basin.maxZ + 10, `${h.id}: surt del port (${b.x.toFixed(0)}, ${b.z.toFixed(0)})`);
+    assert.ok(harborCalm(h.mooring.x, h.mooring.z) > 0.8, 'aigua calmada a la dàrsena');
+  }
+});
+
+test('una partida de la Fase 1 es converteix sense perdre res', () => {
+  const old = createInitialState();
+  delete old.time; delete old.discovered; delete old.landmarks; delete old.upgrades; delete old.market; delete old.dockedAt;
+  old.coins = 77; old.docked = true;
+  const m = migrateState(structuredClone(old));
+  assert.equal(m.coins, 77);
+  assert.equal(m.dockedAt, 'masnou');
+  assert.deepEqual(m.discovered, ['masnou']);
+  assert.equal(m.time.hour, TUNING.day.startHour);
+  // I es carrega des del desat
+  const storage = memStorage();
+  storage.setItem(TUNING.save.key, JSON.stringify({ version: 1, savedAt: 1, state: old }));
+  const { game } = makeGame(storage);
+  assert.ok(game.load());
+  assert.equal(game.state.coins, 77);
+});
+
+test('la llotja d\'Arenys només subhasta de 16:00 a 18:30; el Balís no té llotja', () => {
+  const arenys = getPort('arenys');
+  assert.equal(marketStatus(arenys, 15.9).open, false);
+  assert.equal(marketStatus(arenys, 16).open, true);
+  assert.equal(marketStatus(arenys, 18.6).open, false);
+  assert.equal(marketStatus(getPort('balis'), 12).open, false);
+  assert.equal(marketStatus(getPort('masnou'), 9).open, true);
+});
+
+test('Arenys paga més que el Masnou i la saturació abaixa el preu', () => {
+  const mid = () => 0.5;
+  assert.ok(lotPrice('llobarro', getPort('arenys'), 0, mid) > lotPrice('llobarro', getPort('masnou'), 0, mid));
+  assert.ok(lotPrice('orada', getPort('masnou'), 5, mid) < lotPrice('orada', getPort('masnou'), 0, mid));
+  assert.ok(lotPrice('orada', getPort('masnou'), 50, mid) >= Math.round(SPECIES.orada.price * 1.08 * TUNING.market.saturationMin * 0.99));
+});
+
+test('esperar a les 16:00 i vendre a Arenys; descansar passa al dia següent', () => {
+  const { game } = makeGame();
+  game.newGame();
+  const c = game.addCatch('llobarro');
+  game.autoPlacePending(c.piece.id);
+  game.setDocked(true, 'arenys');
+  assert.equal(game.sellAll().ok, false, 'tancat al matí');
+  assert.ok(game.waitUntil(16).ok);
+  const r = game.sellAll(() => 0.5);
+  assert.ok(r.ok && r.earned > SPECIES.llobarro.price, `${r.earned}`);
+  assert.ok(game.rest().ok);
+  assert.equal(game.state.time.day, 2);
+  assert.equal(game.state.time.hour, TUNING.day.startHour);
+  assert.equal(game.rest().ok, false, 'al matí encara no es pot descansar');
+});
+
+test('cada millora només es compra a la seva drassana', () => {
+  const { game } = makeGame();
+  game.newGame();
+  game.state.coins = 1000;
+  game.setDocked(true, 'masnou');
+  assert.equal(game.buyUpgrade('motor').ok, false);
+  assert.ok(game.buyCargoUpgrade().ok, 'bodega 5×5 al Masnou');
+  assert.equal(game.buyCargoUpgrade().ok, false, 'la 6×5 és a Premià');
+  game.setDocked(false); game.setDocked(true, 'premia');
+  assert.ok(game.buyCargoUpgrade().ok);
+  game.setDocked(false); game.setDocked(true, 'balis');
+  assert.ok(game.buyUpgrade('motor').ok);
+  assert.equal(game.state.upgrades.motor, true);
+  assert.deepEqual([...game.state.discovered].sort(), ['balis', 'masnou', 'premia']);
+});
+
+test('el rellotge avança ~12 h en 3,5 minuts i s\'atura a les 20:00', () => {
+  const { game } = makeGame();
+  game.newGame();
+  game.tickTime(TUNING.day.lengthSec / 2);
+  assert.ok(Math.abs(game.state.time.hour - 14) < 0.01);
+  game.tickTime(1000);
+  assert.equal(game.state.time.hour, TUNING.day.endHour);
+});
+
+test('una barca que entra en un banc de sorra se\'n surt sola, sense danys', () => {
+  const s = LAYOUT.shoals[0];
+  const b = createBoatBody(TUNING.boat, { x: s.x, z: s.z, heading: 0 });
+  for (let i = 0; i < 60 * 8; i++) stepBoat(b, { throttle: 0, steer: 0 }, 1 / 60, i / 60);
+  assert.ok(depthAt(b.x, b.z) >= TUNING.boat.draft, `profunditat final ${depthAt(b.x, b.z).toFixed(2)}`);
 });

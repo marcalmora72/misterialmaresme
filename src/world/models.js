@@ -12,6 +12,7 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // ---------- Paleta (inspirada en les làmines de referència) ----------
 export const PALETTE = {
@@ -467,6 +468,194 @@ function buildCloud(seed = 1) {
   return g;
 }
 
+
+// ---------- Fase 2: personatges i decorats de la costa ----------
+
+/** El Capità (jersei de ratlles blau i blanc, gorra groga), dret a la coberta */
+function buildCaptain() {
+  const g = new THREE.Group();
+  const legs = 0x6b4a2c;
+  g.add(box(0.18, 0.7, 0.2, legs, -0.11, 0.35, 0));
+  g.add(box(0.18, 0.7, 0.2, legs, 0.11, 0.35, 0));
+  // Jersei de ratlles
+  for (let i = 0; i < 5; i++) g.add(box(0.5, 0.13, 0.3, i % 2 ? 0xffffff : 0x2f5f9a, 0, 0.78 + i * 0.13, 0));
+  for (const s of [1, -1]) {
+    const arm = box(0.12, 0.6, 0.14, 0x2f5f9a, s * 0.32, 1.05, 0);
+    arm.rotation.z = s * 0.15;
+    g.add(arm);
+    g.add(box(0.11, 0.11, 0.11, 0xf0c09a, s * 0.36, 0.72, 0));
+  }
+  g.add(box(0.3, 0.3, 0.3, 0xf0c09a, 0, 1.55, 0)); // cap
+  g.add(box(0.36, 0.12, 0.36, 0xf2c230, 0, 1.74, 0)); // gorra groga
+  g.add(box(0.36, 0.04, 0.16, 0x2a3a5a, 0, 1.69, 0.22)); // visera
+  g.add(box(0.05, 0.05, 0.02, 0x2a1d17, 0.07, 1.58, 0.16));
+  g.add(box(0.05, 0.05, 0.02, 0x2a1d17, -0.07, 1.58, 0.16));
+  return g;
+}
+
+/** Veler esportiu (Port Balís) */
+function buildSailboat(color = 0xffffff) {
+  const g = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.5, 6, 6, 1), mat(color));
+  hull.rotation.x = Math.PI / 2;
+  hull.scale.set(1, 1, 0.55);
+  hull.position.y = 0.4;
+  g.add(hull);
+  const mast = cyl(0.06, 0.08, 8, 0xd8d8d8, 5);
+  mast.position.set(0, 4.4, 0.6);
+  g.add(mast);
+  const sail = new THREE.Mesh(new THREE.ConeGeometry(1.6, 6.5, 3, 1), mat(0xfbf6ea, { side: THREE.DoubleSide }));
+  sail.scale.set(0.05, 1, 1);
+  sail.position.set(0, 4.2, -0.4);
+  g.add(sail);
+  return g;
+}
+
+/** Edifici modern de línies rectes i terrat (Premià, Mataró) */
+function buildBlock({ w = 10, d = 8, h = 12, color = 0xf4f1ea, accent = 0x6aa6c8 } = {}) {
+  const g = new THREE.Group();
+  g.add(box(w, h, d, color, 0, h / 2, 0));
+  g.add(box(w + 0.4, 0.4, d + 0.4, 0xd9d4c8, 0, h + 0.2, 0));
+  const floors = Math.max(2, Math.floor(h / 3));
+  for (let f = 0; f < floors; f++) {
+    g.add(box(0.12, 1.2, d * 0.8, accent, w / 2 + 0.02, 1.8 + f * 3, 0));
+  }
+  return g;
+}
+
+/** Grua de port (Mataró) */
+function buildCrane(color = 0xe2a13a) {
+  const g = new THREE.Group();
+  for (const [x, z] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) g.add(box(0.4, 10, 0.4, color, x, 5, z));
+  g.add(box(3.6, 0.6, 3.6, color, 0, 10, 0));
+  const arm = box(16, 0.7, 0.9, color, 5, 11, 0);
+  g.add(arm);
+  g.add(box(2, 1.6, 2, 0x5a6a78, 0, 11.2, 0));
+  return g;
+}
+
+function buildContainer(color = 0x3f7fa8) {
+  return box(6, 2.5, 2.4, color, 0, 1.25, 0);
+}
+
+/** Far de Calella (1859): torre blanca amb llanterna i la casa del faroner */
+function buildLighthouse() {
+  const g = new THREE.Group();
+  const tower = cyl(1.6, 2.2, 13, 0xf7f3ea, 10);
+  tower.position.y = 6.5;
+  g.add(tower);
+  const gallery = cyl(2.3, 2.3, 0.4, 0x5a4a3a, 10);
+  gallery.position.y = 13.2;
+  g.add(gallery);
+  const lamp = cyl(1.2, 1.2, 1.8, 0xfff3c0, 10, { emissive: 0xffd36b, emissiveIntensity: 0.9 });
+  lamp.position.y = 14.3;
+  g.add(lamp);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.6, 1.6, 10), mat(0xb5553a));
+  cap.position.y = 16;
+  g.add(cap);
+  const house = new THREE.Group();
+  house.add(box(7, 4, 6, 0xf7f3ea, 0, 2, 0));
+  const roof = gableRoof(7, 6, 1.6, 0xc8643b);
+  roof.position.y = 4;
+  house.add(roof);
+  house.position.set(-5.5, 0, 0);
+  g.add(house);
+  // Feix de llum giratori (suau; més visible cap al vespre)
+  const beamPivot = new THREE.Group();
+  beamPivot.position.y = 14.3;
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const beamGeo = new THREE.ConeGeometry(4.5, 90, 12, 1, true);
+  beamGeo.translate(0, -45, 0);
+  beamGeo.rotateZ(Math.PI / 2);
+  for (const s of [1, -1]) {
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    beam.rotation.y = s > 0 ? 0 : Math.PI;
+    beamPivot.add(beam);
+  }
+  g.add(beamPivot);
+  g.userData.parts = { beamPivot, beamMat };
+  return g;
+}
+
+/** Les Torretes: torre quadrada en ruïnes del telègraf òptic (s. XIX) */
+function buildTorreta() {
+  const g = new THREE.Group();
+  const stone = 0xc9b48e;
+  g.add(box(6, 9, 6, stone, 0, 4.5, 0));
+  g.add(box(6.4, 0.6, 6.4, 0xb59f78, 0, 9.3, 0));
+  // Merlets trencats
+  for (const [x, z, h] of [[-2.6, -2.6, 1.6], [2.6, -2.6, 0.8], [-2.6, 2.6, 1.2]]) g.add(box(1.2, h, 1.2, stone, x, 9.6 + h / 2, z));
+  g.add(box(0.1, 1.6, 1, 0x4a3a2a, 3.02, 6.5, 0));
+  g.add(box(0.1, 2.4, 1.4, 0x4a3a2a, 3.02, 1.2, 0));
+  return g;
+}
+
+/** Boia groga de senyalització (bancs de sorra, praderia protegida) */
+function buildMarker(color = 0xf2c230) {
+  const g = new THREE.Group();
+  const base = cyl(0.6, 0.8, 0.8, color, 8);
+  base.position.y = 0.2;
+  g.add(base);
+  const post = cyl(0.12, 0.12, 1.6, color, 6);
+  post.position.y = 1.4;
+  g.add(post);
+  const x1 = box(0.8, 0.14, 0.14, 0x2a2a2a, 0, 2.2, 0);
+  x1.rotation.z = 0.7;
+  const x2 = x1.clone();
+  x2.rotation.z = -0.7;
+  g.add(x1, x2);
+  return g;
+}
+
+/** Llaüt varat a la sorra (Calella) */
+function buildBeachBoat(color = 0x2f6688) {
+  const b = buildBoat({ withCabin: false, colors: { roof: color } });
+  b.scale.setScalar(0.65);
+  b.rotation.z = 0.12;
+  return b;
+}
+
+function buildTree(h = 5) {
+  const g = new THREE.Group();
+  const t = cyl(0.25, 0.35, h * 0.45, PALETTE.palmTrunk, 5);
+  t.position.y = h * 0.22;
+  g.add(t);
+  const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(h * 0.35, 0), mat(0x6f9a4a));
+  crown.position.y = h * 0.62;
+  crown.scale.y = 0.8;
+  g.add(crown);
+  return g;
+}
+
+// ---------- Fusió de geometria estàtica ----------
+// Milers de cases i palmeres serien milers de crides de dibuix. Les ajuntem per material:
+// queda una sola malla per color (rendiment fluid també en mòbil).
+export function mergeStatic(root) {
+  root.updateMatrixWorld(true);
+  const byMat = new Map();
+  const remove = [];
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.userData.keep) return;
+    if (o.material.vertexColors || o.material.transparent || Array.isArray(o.material)) return;
+    let geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal') geo.deleteAttribute(k);
+    geo.applyMatrix4(o.matrixWorld);
+    if (!byMat.has(o.material)) byMat.set(o.material, []);
+    byMat.get(o.material).push(geo);
+    remove.push(o);
+  });
+  for (const o of remove) o.parent.remove(o);
+  const out = new THREE.Group();
+  for (const [m, geos] of byMat) {
+    const merged = mergeGeometries(geos, false);
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    out.add(new THREE.Mesh(merged, m));
+    for (const g of geos) g.dispose();
+  }
+  return out;
+}
+
 // ---------- Registre ----------
 const builders = {
   boat: buildBoat,
@@ -480,6 +669,16 @@ const builders = {
   shipyard: buildShipyard,
   llotja: buildLlotja,
   cloud: buildCloud,
+  captain: buildCaptain,
+  sailboat: buildSailboat,
+  block: buildBlock,
+  crane: buildCrane,
+  container: buildContainer,
+  lighthouse: buildLighthouse,
+  torreta: buildTorreta,
+  marker: buildMarker,
+  beachBoat: buildBeachBoat,
+  tree: buildTree,
 };
 
 const glbSources = new Map();
