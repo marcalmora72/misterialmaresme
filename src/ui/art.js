@@ -6,6 +6,9 @@ import bustCapita from '../assets/art/bust_capita.webp';
 import bustBiologa from '../assets/art/bust_biologa.webp';
 import bustArqueoleg from '../assets/art/bust_arqueoleg.webp';
 import bustSubhastadora from '../assets/art/bust_subhastadora.webp';
+import bustCantador from '../assets/art/bust_cantador.webp';
+import bustMestra from '../assets/art/bust_mestra.webp';
+import bustRegates from '../assets/art/bust_regates.webp';
 import pjCapita from '../assets/art/pj_capita.webp';
 import caproig from '../assets/art/fauna_caproig.webp';
 import cavallet from '../assets/art/fauna_cavallet.webp';
@@ -22,7 +25,10 @@ import llRutaVi from '../assets/art/llegenda_ruta_vi.webp';
 import llFar from '../assets/art/llegenda_far_calella.webp';
 
 /** Retrats (bust quadrat) per `look` del personatge. */
-export const PORTRAITS = { capita: bustCapita, biologa: bustBiologa, arqueoleg: bustArqueoleg, subhastadora: bustSubhastadora };
+export const PORTRAITS = {
+  capita: bustCapita, cantador: bustCantador, mestra: bustMestra, biologa: bustBiologa,
+  regates: bustRegates, arqueoleg: bustArqueoleg, subhastadora: bustSubhastadora,
+};
 
 /** Figura sencera del protagonista: el capità i el seu gos. */
 export const HERO = pjCapita;

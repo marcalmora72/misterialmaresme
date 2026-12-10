@@ -1,7 +1,7 @@
 # CHANGELOG
 
 ## Sense versió — Il·lustracions dels personatges i la fauna (2026-12-10)
-- Retrats il·lustrats de la Biòloga, l'Arqueòleg i la Subhastadora (el cantador, la mestra i el regates encara són SVG).
+- Retrats il·lustrats de tots els personatges dels ports: Cantador, Mestra d'aixa, Biòloga, Patrona de regates, Arqueòleg i Subhastadora (els tres primers, creats nous a Pollo amb el mateix estil).
 - El capità i el seu gos, protagonistes: a «Com es juga» i a la capçalera del Quadern.
 - Juliola, orada i cap roig dibuixats a la bodega; cavallets, congre, juliola, orada i cap roig a l'Enciclopèdia (silueta si encara no s'han escanejat).
 - Icones de l'escàner, les aletes i l'ampolla a la drassana, i de les àmfores Dressel 1 i Pascual 1 a l'inventari arqueològic.
