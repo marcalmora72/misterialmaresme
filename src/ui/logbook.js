@@ -5,6 +5,7 @@
 
 import { MYSTERIES, FIELDS, CLUES, LOCATIONS } from '../data/logbook.js';
 import { optionsFor } from '../core/logbook.js';
+import { PORTRAITS, MYSTERY_ART, img } from './art.js';
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -44,7 +45,7 @@ export function createLogbookView({ el, game, toast, sfx = () => {} }) {
         <p>Has resolt els tres grans misteris del Maresme: la praderia que protegeix la platja, la ruta romana del vi i la xarxa de senyals del nord. Els ports t'esperen per donar-te les gràcies.</p>
         <p class="empty">Pots continuar navegant, pescant i bussejant tant com vulguis: el progrés es continua desant.</p></div>`;
     }
-    html += `<div class="lb-head"><span class="enc-progress">Trios confirmats: ${solvedN} de ${MYSTERIES.length}</span>
+    html += `<div class="lb-head">${img(PORTRAITS.capita, 'lb-captain', 'El capità')}<span class="enc-progress">Trios confirmats: ${solvedN} de ${MYSTERIES.length}</span>
       <span class="empty">Omple els tres camps i valida el trio. Només es confirma si les tres deduccions són correctes alhora.</span></div>`;
     html += '<div class="lb-list">';
     for (const m of MYSTERIES) {
@@ -53,7 +54,7 @@ export function createLogbookView({ el, game, toast, sfx = () => {} }) {
       const isActive = m.id === active && !solved;
       html += `<section class="lb-card ${solved ? 'solved' : ''} ${isActive ? 'active' : ''}" data-m="${m.id}">
         <button class="lb-title" data-pick-m="${m.id}" ${solved ? 'disabled' : ''} aria-pressed="${isActive}">
-          <span class="lb-num">${MYSTERIES.indexOf(m) + 1}</span><span><b>${esc(m.title)}</b><i>${esc(m.question)}</i></span>
+          <span class="lb-num">${MYSTERIES.indexOf(m) + 1}</span>${MYSTERY_ART[m.id] ? img(MYSTERY_ART[m.id], 'lb-art') : ''}<span><b>${esc(m.title)}</b><i>${esc(m.question)}</i></span>
           ${solved ? '<span class="lb-seal">Confirmat ✓</span>' : ''}
         </button>`;
       if (solved) {

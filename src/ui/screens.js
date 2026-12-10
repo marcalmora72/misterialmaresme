@@ -13,6 +13,7 @@ import { COIN_SVG } from './fishArt.js';
 import { portraitSVG } from './portraits.js';
 import { MARINE, HABITATS, DIVE_ZONES } from '../data/marineLife.js';
 import { marineSVG, archaeoSVG } from './fishArt.js';
+import { MARINE_ART, ARCHAEO_ART, GEAR_ART, HERO, img } from './art.js';
 import { chartSVG, chartLegend } from './chart.js';
 import { createLogbookView, FINAL_LINES } from './logbook.js';
 import { FEATURES, SITES, PIECES } from '../data/archaeology.js';
@@ -40,6 +41,9 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     logbook: $('screen-logbook'),
   };
   const logbookView = createLogbookView({ el: screens.logbook, game, toast, sfx });
+  // Protagonista a l'ajuda: el capità i el seu gos
+  screens.help.querySelector('.parchment')?.insertAdjacentHTML('afterbegin', `<div class="hero-card">${img(HERO, 'hero-img', 'El capità i el seu gos')}
+    <div><h3>El capità i el gos</h3><p>Ets el capità d'una petita barca de pesca, i el teu gos no se separa mai de tu. Junts recorreu la costa del Maresme a la recerca dels seus misteris.</p></div></div>`);
 
   // ---------- Pila de pantalles ----------
   function show(name) {
@@ -385,6 +389,7 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
     }
     // Millores de la barca i de l'equip de busseig: cada una a la seva drassana
     const GEAR_ICONS = { motor: ICONS.motor, kit: ICONS.scanner, aletes: ICONS.fins, neopre: ICONS.suit, ampolla: ICONS.tank, sonar: ICONS.sonar };
+    for (const [id, src] of Object.entries(GEAR_ART)) GEAR_ICONS[id] = img(src, 'gear-img');
     for (const [id, up] of Object.entries(TUNING.upgrades)) {
       if (s.upgrades[id]) {
         html += `<div class="shop-item owned"><div class="thumb">${GEAR_ICONS[id]}</div><div><h4>${up.name} ✓</h4><p>Ja el tens.</p></div></div>`;
@@ -440,8 +445,8 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
       for (const m of list) {
         const e = enc[m.id];
         html += e
-          ? `<div class="enc-card"><div class="art">${marineSVG(m)}</div><div><b>${m.name}</b><i>${m.latin}</i><p>${m.fact}</p><span class="count">Escanejat ${e.n} ${e.n === 1 ? 'cop' : 'cops'}</span></div></div>`
-          : `<div class="enc-card unknown"><div class="art">${marineSVG(m, true)}</div><div><b>???</b><i>${HABITATS[m.habitat].short} · ${m.depth[0]}–${m.depth[1]} m</i><p>Encara no l'has escanejat.</p></div></div>`;
+          ? `<div class="enc-card"><div class="art">${MARINE_ART[m.id] ? img(MARINE_ART[m.id]) : marineSVG(m)}</div><div><b>${m.name}</b><i>${m.latin}</i><p>${m.fact}</p><span class="count">Escanejat ${e.n} ${e.n === 1 ? 'cop' : 'cops'}</span></div></div>`
+          : `<div class="enc-card unknown"><div class="art">${MARINE_ART[m.id] ? img(MARINE_ART[m.id], 'unknown') : marineSVG(m, true)}</div><div><b>???</b><i>${HABITATS[m.habitat].short} · ${m.depth[0]}–${m.depth[1]} m</i><p>Encara no l'has escanejat.</p></div></div>`;
       }
       html += '</div></section>';
     }
@@ -453,8 +458,8 @@ export function createScreens({ game, getBoat = () => null, cargoViews, input, t
       for (const fid of site.features) {
         const f = FEATURES[fid];
         html += sc[fid]
-          ? `<div class="enc-card arq"><div class="art">${archaeoSVG(f.kind)}</div><div><b>${f.name}</b><i>${site.name} · ${site.era}</i><p>${f.text}</p></div></div>`
-          : `<div class="enc-card unknown arq"><div class="art">${archaeoSVG(f.kind, true)}</div><div><b>???</b><i>${known ? site.name : 'Jaciment per descobrir'}</i><p>Encara no l'has inventariat.</p></div></div>`;
+          ? `<div class="enc-card arq"><div class="art">${ARCHAEO_ART[f.model] ? img(ARCHAEO_ART[f.model]) : archaeoSVG(f.kind)}</div><div><b>${f.name}</b><i>${site.name} · ${site.era}</i><p>${f.text}</p></div></div>`
+          : `<div class="enc-card unknown arq"><div class="art">${ARCHAEO_ART[f.model] ? img(ARCHAEO_ART[f.model], 'unknown') : archaeoSVG(f.kind, true)}</div><div><b>???</b><i>${known ? site.name : 'Jaciment per descobrir'}</i><p>Encara no l'has inventariat.</p></div></div>`;
       }
     }
     html += '</div></section>';

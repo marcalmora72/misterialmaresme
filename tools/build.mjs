@@ -19,6 +19,7 @@ const result = await build({
   write: false,
   legalComments: 'none',
   logLevel: 'warning',
+  loader: { '.webp': 'dataurl', '.png': 'dataurl' },
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 // Les imatges referenciades com url(assets/…) als estils s'incrusten en base64 (un sol fitxer).

@@ -45,7 +45,8 @@ src/
     cargoView.js       Bodega tipus puzle (arrossegar amb ratolí o dit)
     screens.js         Pila de pantalles: Bodega, Port (personatge, Llotja segons el mercat, Drassana), Carta, Ajuda, menú
     chart.js           Carta nàutica SVG
-    portraits.js       Retrats SVG dels personatges dels ports
+    portraits.js       Retrats dels personatges dels ports (il·lustració si n'hi ha, si no SVG)
+    art.js             Il·lustracions raster (src/assets/art/*.webp, retallades a Pollo) incrustades com a data: URL
     fishArt.js         Il·lustracions SVG dels peixos, mostres, peces i fauna (Enciclopèdia)
     logbook.js         Pantalla del Quadern de Bitàcora i diàlegs finals
 tests/core.test.mjs    Proves de lògica (node --test)
