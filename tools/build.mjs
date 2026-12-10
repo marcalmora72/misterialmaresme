@@ -21,7 +21,13 @@ const result = await build({
   logLevel: 'warning',
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const css = await readFile(src('styles.css'), 'utf8');
+// Les imatges referenciades com url(assets/…) als estils s'incrusten en base64 (un sol fitxer).
+const MIME = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg' };
+let css = await readFile(src('styles.css'), 'utf8');
+for (const [m, file] of [...css.matchAll(/url\(assets\/([\w.-]+)\)/g)]) {
+  const data = await readFile(src('assets/' + file));
+  css = css.replaceAll(m, `url(data:${MIME[file.split('.').pop()]};base64,${data.toString('base64')})`);
+}
 const template = await readFile(src('index.html'), 'utf8');
 
 const html = template
