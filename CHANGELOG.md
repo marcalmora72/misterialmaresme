@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## Sense versió — Portada il·lustrada (2026-12-10)
+- El menú inicial mostra la il·lustració de la portada (sense la marca de l'eina que la va generar); a pantalles apaïsades, la làmina al centre amb una còpia difuminada als costats.
+- La compilació incrusta en base64 les imatges de `src/assets/` que fan servir els estils (`url(assets/…)`).
+
 ## v0.5.0 — So (2026-12-09)
 - So procedural amb Web Audio, sense fitxers externs: mar, motor, gavines, vent del temporal i ambient submarí amb respiració i bombolles.
 - Efectes per a la pesca, el gos, la bodega, la Llotja i les subhastes, la Drassana, el sonar, el busseig, el Quadern i els avisos.
