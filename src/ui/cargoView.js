@@ -5,6 +5,7 @@
 import { shapeCells, canPlace, usedCells } from '../core/cargoGrid.js';
 import { getSpecies } from '../data/species.js';
 import { fishSVG, COIN_SVG } from './fishArt.js';
+import { HOLD_FISH, img } from './art.js';
 
 const DRAG_THRESHOLD = 6;
 
@@ -31,7 +32,8 @@ function pieceVisual(piece, rot, cell) {
     c.style.height = `${cell}px`;
     root.appendChild(c);
   }
-  const art = el('div', 'piece-art', fishSVG(sp, base.w, base.h));
+  // A la bodega el cap mira a l'esquerra: la il·lustració (cap a la dreta) es gira amb .flip
+  const art = el('div', 'piece-art', HOLD_FISH[sp.id] ? img(HOLD_FISH[sp.id], 'flip') : fishSVG(sp, base.w, base.h));
   art.style.width = `${base.w * cell}px`;
   art.style.height = `${base.h * cell}px`;
   art.style.transform = `translate(-50%, -50%) rotate(${rot * 90}deg)`;

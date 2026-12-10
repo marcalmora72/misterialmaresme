@@ -384,7 +384,7 @@ const inViewport = (r) => r && r.vis && r.x >= 0 && r.y >= 0 && r.x + r.w <= r.v
 
   // Mataró: la Biòloga
   await dockAt('mataro');
-  const mataro = await M(() => ({ name: document.querySelector('[data-ref="portname"]').textContent, role: document.querySelector('.host-text b')?.textContent, portrait: !!document.querySelector('.portrait svg') }));
+  const mataro = await M(() => ({ name: document.querySelector('[data-ref="portname"]').textContent, role: document.querySelector('.host-text b')?.textContent, portrait: !!document.querySelector('.portrait svg, .portrait img') }));
   check('Port de Mataró amb la Biòloga', mataro.name === 'Port de Mataró' && /Biòloga/.test(mataro.role) && mataro.portrait, JSON.stringify(mataro));
   await page.screenshot({ path: path.join(shots, '21-mataro.png') });
   await undock();

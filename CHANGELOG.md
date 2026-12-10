@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## Sense versió — Il·lustracions dels personatges i la fauna (2026-12-10)
+- Retrats il·lustrats de la Biòloga, l'Arqueòleg i la Subhastadora (el cantador, la mestra i el regates encara són SVG).
+- El capità i el seu gos, protagonistes: a «Com es juga» i a la capçalera del Quadern.
+- Juliola, orada i cap roig dibuixats a la bodega; cavallets, congre, juliola, orada i cap roig a l'Enciclopèdia (silueta si encara no s'han escanejat).
+- Icones de l'escàner, les aletes i l'ampolla a la drassana, i de les àmfores Dressel 1 i Pascual 1 a l'inventari arqueològic.
+- Il·lustració de cada misteri al Quadern (posidònia, ruta del vi, far de Calella).
+- Les imatges són a `src/assets/art/` (WebP) i s'incrusten al build: el joc continua sent un sol `index.html`.
+
 ## Sense versió — Portada il·lustrada (2026-12-10)
 - El menú inicial mostra la il·lustració de la portada (sense la marca de l'eina que la va generar); a pantalles apaïsades, la làmina al centre amb una còpia difuminada als costats.
 - La compilació incrusta en base64 les imatges de `src/assets/` que fan servir els estils (`url(assets/…)`).

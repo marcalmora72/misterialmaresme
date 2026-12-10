@@ -1,4 +1,6 @@
-// Retrats estilitzats dels personatges de cada port (SVG per codi, càlids i amables).
+// Retrats dels personatges de cada port: il·lustració quan n'hi ha (art.js) o SVG per codi.
+
+import { PORTRAITS, img } from './art.js';
 
 const LOOKS = {
   // pell, cabell, roba, complement
@@ -11,6 +13,7 @@ const LOOKS = {
 };
 
 export function portraitSVG(look) {
+  if (PORTRAITS[look]) return img(PORTRAITS[look], 'portrait-img');
   const L = LOOKS[look] || LOOKS.cantador;
   let s = `<svg viewBox="0 0 100 100" aria-hidden="true">
     <circle cx="50" cy="50" r="50" fill="#cfe6ef"/>
